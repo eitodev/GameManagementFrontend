@@ -1,0 +1,30 @@
+.ca-page { color: #dce3ef; }
+.ca-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ca-heading p { color: #9da9bd; font-size: 14px; margin: 5px 0; }
+.ca-panel { background: #141923; border: 1px solid #2c3445; border-radius: 12px; padding: 19px; margin-top: 16px; }
+.ca-panel h2, .ca-dialog h2 { font-size: 20px; margin: 0 0 12px; }
+.ca-tabs { display: flex; gap: 8px; border-bottom: 1px solid #30384a; }
+.ca-tabs button { background: transparent; color: #9eaac0; border: 0; padding: 10px 13px; cursor: pointer; font-size: 14px; }
+.ca-tabs button[aria-pressed=true] { color: #c0b2ff; border-bottom: 2px solid #a18cff; }
+.ca-search { display: flex; align-items: center; gap: 8px; color: #a6b2c7; max-width: 380px; margin: 15px 0; }
+.ca-search input { width: 100%; }
+.ca-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: 12px; margin-bottom: 12px; }
+.ca-filters label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #b4bfd2; }
+.ca-page input, .ca-page select { border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #e1e6f2; padding: 9px; font: inherit; min-width: 0; }
+.ca-page input[type="date"] { color-scheme: dark; cursor: text; }
+.ca-table-wrap { overflow-x: auto; }
+.ca-table { border-collapse: collapse; width: 100%; text-align: left; font-size: 14px; }
+.ca-table th, .ca-table td { border-top: 1px solid #2b3343; padding: 12px 9px; white-space: nowrap; }
+.ca-table th { color: #98a5bb; font-size: 12px; }
+.ca-table a, .ca-empty a { color: #b8a8ff; }
+.ca-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 9px; min-height: 150px; color: #9da9bd; font-size: 13px; }
+.ca-empty strong { color: #d9e0ee; }
+.ca-dl { display: grid; gap: 10px; font-size: 14px; }
+.ca-dl dt { color: #98a5bb; font-size: 12px; }
+.ca-dl dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+.ca-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; font-size: 13px; }
+.ca-diff pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #101620; border-radius: 6px; padding: 8px; }
+.ca-dialog { max-height: 85vh; overflow: auto; }
+.ca-dialog-title { display: flex; align-items: center; gap: 8px; color: #c1b2ff; }
+.ca-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 520px) { .ca-panel { padding: 13px; } .ca-diff { grid-template-columns: 1fr; } }

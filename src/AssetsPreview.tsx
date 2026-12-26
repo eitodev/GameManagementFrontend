@@ -1,0 +1,506 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ApiError, apiRequest, errorMessage, withQuery } from './api'
+import type {
+  CurrencyDefinition,
+  CurrencyTransaction,
+  InventoryStack,
+  InventoryTransaction,
+  ItemDefinition,
+  PageResponse,
+  Player,
+  PlayerCurrency,
+} from './api'
+import { useAuth } from './auth'
+import './assets-preview.css'
+
+type Kind = 'inventory' | 'currency'
+type Action = 'grant' | 'remove' | 'adjust'
+
+type AssetRow = {
+  id: string
+  code: string
+  name: string
+  quantity: number
+  maxStack: number
+  isActive: boolean
+}
+
+type HistoryEntry = {
+  id: string
+  kind: Kind
+  assetName: string
+  action: string
+  before: number
+  after: number
+  delta: number
+  reason: string
+  at: string
+  operationId: string
+}
+
+type Receipt = HistoryEntry
+
+const actionLabels: Record<string, string> = {
+  grant: '發放',
+  remove: '扣除',
+  consume: '消耗',
+  adjust: '調整',
+}
+
+function number(value: number) {
+  return value.toLocaleString('zh-TW')
+}
+
+async function loadInventory(playerId: string, signal?: AbortSignal): Promise<AssetRow[]> {
+  const [items, firstPage] = await Promise.all([
+    apiRequest<ItemDefinition[]>('/items', { signal }).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 403) return []
+      throw error
+    }),
+    apiRequest<PageResponse<InventoryStack>>(withQuery(`/players/${playerId}/inventory`, {
+      page: 1,
+      page_size: 100,
+    }), { signal }),
+  ])
+  const stacks = [...firstPage.items]
+  for (let page = 2; page <= firstPage.pages; page += 1) {
+    const next = await apiRequest<PageResponse<InventoryStack>>(withQuery(`/players/${playerId}/inventory`, {
+      page,
+      page_size: 100,
+    }), { signal })
+    stacks.push(...next.items)
+  }
+  const totals = new Map<string, number>()
+  for (const stack of stacks) totals.set(stack.item_id, (totals.get(stack.item_id) ?? 0) + stack.quantity)
+  if (!items.length) {
+    const rows = new Map<string, AssetRow>()
+    for (const stack of stacks) {
+      rows.set(stack.item_id, {
+        id: stack.item_id,
+        code: stack.item_code,
+        name: stack.item_name,
+        quantity: totals.get(stack.item_id) ?? 0,
+        maxStack: stack.max_stack,
+        isActive: true,
+      })
+    }
+    return [...rows.values()]
+  }
+  return items.map((item) => ({
+    id: item.id,
+    code: item.code,
+    name: item.name,
+    quantity: totals.get(item.id) ?? 0,
+    maxStack: item.max_stack,
+    isActive: item.is_active,
+  }))
+}
+
+async function loadCurrencies(playerId: string, signal?: AbortSignal): Promise<AssetRow[]> {
+  const balances = await apiRequest<PlayerCurrency[]>(`/players/${playerId}/currencies`, { signal })
+  return balances.map((balance) => ({
+    id: balance.currency_id,
+    code: balance.currency_code,
+    name: balance.currency_name,
+    quantity: balance.balance,
+    maxStack: 0,
+    isActive: balance.currency_is_active,
+  }))
+}
+
+async function loadHistory(playerId: string, canReadCurrencyHistory: boolean, signal?: AbortSignal): Promise<HistoryEntry[]> {
+  const [inventory, currency, items, currencies] = await Promise.all([
+    apiRequest<PageResponse<InventoryTransaction>>(withQuery(`/players/${playerId}/inventory/history`, {
+      page: 1,
+      page_size: 50,
+    }), { signal }),
+    canReadCurrencyHistory
+      ? apiRequest<PageResponse<CurrencyTransaction>>(withQuery(`/players/${playerId}/currency-transactions`, {
+          page: 1,
+          page_size: 50,
+        }), { signal })
+      : Promise.resolve({ items: [], page: 1, page_size: 50, total: 0, pages: 0 }),
+    apiRequest<ItemDefinition[]>('/items', { signal }).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 403) return []
+      throw error
+    }),
+    apiRequest<CurrencyDefinition[]>('/currencies', { signal }).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 403) return []
+      throw error
+    }),
+  ])
+  const itemNames = new Map(items.map((item) => [item.id, item.name]))
+  const currencyNames = new Map(currencies.map((currency) => [currency.id, currency.name]))
+  return [
+    ...inventory.items.map((entry): HistoryEntry => ({
+      id: entry.id,
+      kind: 'inventory',
+      assetName: itemNames.get(entry.item_id) ?? entry.item_id,
+      action: entry.transaction_type,
+      before: entry.balance_before,
+      after: entry.balance_after,
+      delta: entry.quantity_delta,
+      reason: entry.reason,
+      at: entry.created_at,
+      operationId: entry.operation_id,
+    })),
+    ...currency.items.map((entry): HistoryEntry => ({
+      id: entry.id,
+      kind: 'currency',
+      assetName: currencyNames.get(entry.currency_id) ?? entry.currency_id,
+      action: entry.transaction_type,
+      before: entry.balance_before,
+      after: entry.balance_after,
+      delta: entry.amount_delta,
+      reason: entry.reason,
+      at: entry.created_at,
+      operationId: entry.operation_id,
+    })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+}
+
+export function PlayerAssets({ playerId, playerName }: { playerId: string; playerName: string }) {
+  const { hasPermission } = useAuth()
+  const [kind, setKind] = useState<Kind>('inventory')
+  const [showHistory, setShowHistory] = useState(false)
+  const [inventory, setInventory] = useState<AssetRow[]>([])
+  const [currencies, setCurrencies] = useState<AssetRow[]>([])
+  const [history, setHistory] = useState<HistoryEntry[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState<AssetRow | null>(null)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true)
+    setError('')
+    try {
+      const [inventoryResult, currencyResult, historyResult] = await Promise.allSettled([
+        loadInventory(playerId, signal),
+        loadCurrencies(playerId, signal),
+        loadHistory(playerId, hasPermission('currency_transaction:read'), signal),
+      ])
+      const failures: string[] = []
+      if (inventoryResult.status === 'fulfilled') setInventory(inventoryResult.value)
+      else if (!(inventoryResult.reason instanceof DOMException && inventoryResult.reason.name === 'AbortError')) failures.push(`背包：${errorMessage(inventoryResult.reason)}`)
+      if (currencyResult.status === 'fulfilled') setCurrencies(currencyResult.value)
+      else if (!(currencyResult.reason instanceof DOMException && currencyResult.reason.name === 'AbortError')) failures.push(`貨幣：${errorMessage(currencyResult.reason)}`)
+      if (historyResult.status === 'fulfilled') setHistory(historyResult.value)
+      else if (!(historyResult.reason instanceof DOMException && historyResult.reason.name === 'AbortError')) failures.push(`歷史：${errorMessage(historyResult.reason)}`)
+      if (failures.length) setError(failures.join('；'))
+    } finally {
+      if (!signal?.aborted) setLoading(false)
+    }
+  }, [hasPermission, playerId])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void load(controller.signal)
+    return () => controller.abort()
+  }, [load])
+
+  const assets = kind === 'inventory' ? inventory : currencies
+  const canMutate = kind === 'inventory'
+    ? hasPermission('inventory:grant') || hasPermission('inventory:remove') || hasPermission('inventory:adjust')
+    : hasPermission('player_currency:grant') || hasPermission('player_currency:consume') || hasPermission('player_currency:adjust')
+
+  return <section className="asset-panel">
+    <div className="asset-heading"><div><div className="eyebrow">玩家資產</div><h2>資產與異動紀錄</h2></div><span className="asset-tag">API 即時資料</span></div>
+    <div className="asset-tabs" role="tablist" aria-label="資產分類">
+      {(['inventory', 'currency', 'history'] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={showHistory ? tab === 'history' : tab === kind}
+        className={(showHistory ? tab === 'history' : tab === kind) ? 'asset-tab-active' : ''} onClick={() => { if (tab !== 'history') setKind(tab); setShowHistory(tab === 'history'); setReceipt(null) }}>
+        {tab === 'inventory' ? '玩家背包' : tab === 'currency' ? '貨幣餘額' : '異動歷史'}
+      </button>)}
+    </div>
+    {error && <p className="asset-note" role="alert">{error}</p>}
+    {loading ? <p className="asset-note">載入資產資料中…</p> : showHistory ? <div className="asset-history">
+      {history.length ? history.map((entry) => <div className="asset-history-row" key={entry.id}>
+        <div><strong>{entry.assetName} · {actionLabels[entry.action] ?? entry.action}</strong><small>{entry.reason} · {new Date(entry.at).toLocaleString('zh-TW', { timeZone: 'UTC' })} UTC</small></div>
+        <span>{number(entry.before)} → {number(entry.after)}</span>
+      </div>) : <p className="asset-note">尚無資產異動紀錄。</p>}
+    </div> : assets.length ? <div className="asset-table-wrap"><table className="asset-table">
+      <thead><tr><th>資產</th><th>{kind === 'inventory' ? '總持有量' : '餘額'}</th>{kind === 'inventory' && <th>堆疊</th>}<th>操作</th></tr></thead>
+      <tbody>{assets.map((asset) => {
+        const stacks = asset.maxStack > 0 ? Math.ceil(asset.quantity / asset.maxStack) : 0
+        return <tr key={asset.id}><td><strong>{asset.name}</strong><small>{asset.code}{asset.isActive ? '' : ' · 已停用'}</small></td><td>{number(asset.quantity)}</td>
+          {kind === 'inventory' && <td><details><summary>{number(stacks)} 組 · 每組上限 {number(asset.maxStack)}</summary>{stacks > 0 && <span>滿組 {number(Math.floor(asset.quantity / asset.maxStack))} 組{asset.quantity % asset.maxStack > 0 ? `，另有 ${number(asset.quantity % asset.maxStack)}` : ''}</span>}</details></td>}
+          <td>{canMutate && asset.isActive
+            ? <button type="button" className="asset-button" onClick={() => { setReceipt(null); setEditing(asset) }}>異動</button>
+            : <span className="asset-note">{asset.isActive ? '唯讀' : '不可異動'}</span>}</td></tr>
+      })}</tbody>
+    </table></div> : <p className="asset-note">目前沒有可顯示的資產定義。</p>}
+    {receipt && <div className="asset-receipt" role="status"><strong>資產異動完成 · {actionLabels[receipt.action] ?? receipt.action}</strong>
+      <span>{receipt.assetName}　{number(receipt.before)} → {number(receipt.after)}</span>
+      <span>原因：{receipt.reason}</span>
+      <span>Operation ID：{receipt.operationId}</span></div>}
+    {editing && <AssetDialog
+      kind={kind}
+      asset={editing}
+      playerId={playerId}
+      playerName={playerName}
+      onClose={() => setEditing(null)}
+      onConfirm={async (entry) => {
+        setReceipt(entry)
+        setEditing(null)
+        await load()
+      }}
+    />}
+  </section>
+}
+
+type PendingOperation = {
+  endpoint: string
+  body: Record<string, unknown>
+  operationId: string
+}
+
+function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm }: {
+  kind: Kind
+  asset: AssetRow
+  playerId: string
+  playerName: string
+  onClose: () => void
+  onConfirm: (entry: Receipt) => Promise<void>
+}) {
+  const { hasPermission } = useAuth()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const availableActions = useMemo<Action[]>(() => {
+    if (kind === 'inventory') {
+      return [
+        ...(hasPermission('inventory:grant') ? ['grant' as const] : []),
+        ...(hasPermission('inventory:remove') ? ['remove' as const] : []),
+        ...(hasPermission('inventory:adjust') ? ['adjust' as const] : []),
+      ]
+    }
+    return [
+      ...(hasPermission('player_currency:grant') ? ['grant' as const] : []),
+      ...(hasPermission('player_currency:consume') ? ['remove' as const] : []),
+      ...(hasPermission('player_currency:adjust') ? ['adjust' as const] : []),
+    ]
+  }, [hasPermission, kind])
+  const [action, setAction] = useState<Action>(availableActions[0] ?? 'grant')
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState<PendingOperation | null>(null)
+  const [pendingLocked, setPendingLocked] = useState(false)
+
+  const value = Number(amount)
+  const after = action === 'grant' ? asset.quantity + value : action === 'remove' ? asset.quantity - value : value
+  const maxAmount = kind === 'inventory' ? 10000 : Number.MAX_SAFE_INTEGER
+  const validAmount = amount.trim() !== '' && Number.isSafeInteger(value) &&
+    value >= (action === 'adjust' ? 0 : 1) &&
+    (action === 'adjust' ? Math.abs(value - asset.quantity) <= maxAmount : value <= maxAmount) &&
+    after >= 0 && Number.isSafeInteger(after) && after !== asset.quantity
+  const valid = validAmount && Boolean(reason.trim())
+
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+
+  function buildPending(): PendingOperation {
+    const operationId = crypto.randomUUID()
+    const trimmedReason = reason.trim()
+    if (kind === 'inventory') {
+      const endpointAction = action
+      const body = action === 'adjust'
+        ? { operation_id: operationId, quantity_delta: value - asset.quantity, reason: trimmedReason }
+        : { operation_id: operationId, quantity: value, reason: trimmedReason }
+      return {
+        operationId,
+        endpoint: `/players/${playerId}/inventory/items/${asset.id}/${endpointAction}`,
+        body,
+      }
+    }
+    const endpointAction = action === 'remove' ? 'consume' : action
+    const body = action === 'adjust'
+      ? { operation_id: operationId, amount_delta: value - asset.quantity, reason: trimmedReason }
+      : { operation_id: operationId, amount: value, reason: trimmedReason }
+    return {
+      operationId,
+      endpoint: `/players/${playerId}/currencies/${asset.id}/${endpointAction}`,
+      body,
+    }
+  }
+
+  async function submit(operation: PendingOperation) {
+    setSubmitting(true)
+    setError('')
+    try {
+      if (kind === 'inventory') {
+        const result = await apiRequest<InventoryTransaction>(operation.endpoint, {
+          method: 'POST',
+          body: operation.body,
+        })
+        await onConfirm({
+          id: result.id,
+          kind,
+          assetName: asset.name,
+          action: result.transaction_type,
+          before: result.balance_before,
+          after: result.balance_after,
+          delta: result.quantity_delta,
+          reason: result.reason,
+          at: result.created_at,
+          operationId: result.operation_id,
+        })
+      } else {
+        const result = await apiRequest<CurrencyTransaction>(operation.endpoint, {
+          method: 'POST',
+          body: operation.body,
+        })
+        await onConfirm({
+          id: result.id,
+          kind,
+          assetName: asset.name,
+          action: result.transaction_type,
+          before: result.balance_before,
+          after: result.balance_after,
+          delta: result.amount_delta,
+          reason: result.reason,
+          at: result.created_at,
+          operationId: result.operation_id,
+        })
+      }
+    } catch (requestError) {
+      setPending(operation)
+      if (requestError instanceof ApiError && (requestError.status === 0 || requestError.status >= 500 || requestError.status === 409)) setPendingLocked(true)
+      if (requestError instanceof ApiError && (requestError.status === 0 || requestError.status >= 500)) {
+        setError('送出結果不明。請使用同一個 Operation ID 重試，不要建立新操作。')
+      } else if (requestError instanceof ApiError && requestError.status === 409) {
+        setError(`${errorMessage(requestError)} 此 Operation ID 已保留，請勿換新 ID 重送。`)
+      } else {
+        setError(errorMessage(requestError))
+      }
+      setSubmitting(false)
+    }
+  }
+
+  const actionLabel = kind === 'currency' && action === 'remove' ? '消耗' : actionLabels[action]
+
+  return <dialog ref={dialog} className="asset-dialog" onCancel={(event) => { event.preventDefault(); if (!submitting) onClose() }} aria-labelledby="asset-dialog-title">
+    <div className="eyebrow">資產異動</div>
+    <h2 id="asset-dialog-title">{confirming ? '確認異動' : '設定資產異動'}</h2>
+    <p>{playerName} · {asset.name}</p>
+    {confirming ? <>
+      <div className="asset-preview-balance"><span>異動前後</span><strong>{number(asset.quantity)} → {number(after)}</strong></div>
+      <p>操作：{actionLabel}<br />原因：{reason.trim()}</p>
+      {pending && <p className="asset-note">Operation ID：{pending.operationId}</p>}
+      {error && <p role="alert">{error}</p>}
+      <div className="asset-dialog-actions">
+        {!pendingLocked && <button type="button" className="asset-button" disabled={submitting} onClick={() => { setConfirming(false); setError('') }}>返回修改</button>}
+        <button type="button" className="asset-primary" disabled={submitting} onClick={() => void submit(pending ?? buildPending())}>
+          {submitting ? '送出中…' : pending ? '以相同 Operation ID 重試' : '確認異動'}
+        </button>
+      </div>
+    </> : <form onSubmit={(event) => {
+      event.preventDefault()
+      if (!valid) return
+      if (!pendingLocked) setPending(null)
+      setError('')
+      setConfirming(true)
+    }}>
+      <label>操作類型<select value={action} onChange={(event) => setAction(event.target.value as Action)}>
+        {availableActions.map((available) => <option value={available} key={available}>
+          {kind === 'currency' && available === 'remove' ? '消耗' : actionLabels[available]}
+        </option>)}
+      </select></label>
+      <label>{action === 'adjust' ? '目標數量' : '異動數量'}<input type="number" min={action === 'adjust' ? 0 : 1} max={kind === 'inventory' && action !== 'adjust' ? 10000 : undefined} step={1} required value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+      <label>操作原因<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      {amount && after < 0 && <p role="alert">數量不足，無法執行此操作。</p>}
+      {amount && !validAmount && after >= 0 && <p role="alert">請輸入有效整數；調整後數量不可與目前相同。</p>}
+      <div className="asset-preview-balance"><span>目前數量 → 預覽</span><strong>{number(asset.quantity)} → {amount ? number(after) : '—'}</strong></div>
+      <div className="asset-dialog-actions"><button type="button" className="asset-button" onClick={onClose}>取消</button>
+        <button type="submit" className="asset-primary" disabled={!valid}>下一步</button></div>
+    </form>}
+    {confirming && <button type="button" className="asset-cancel" disabled={submitting} onClick={onClose}>取消操作</button>}
+  </dialog>
+}
+
+export function AssetLookup({ kind }: { kind: Kind }) {
+  const [query, setQuery] = useState('')
+  const [players, setPlayers] = useState<Player[]>([])
+  const [selected, setSelected] = useState('')
+  const [assets, setAssets] = useState<AssetRow[]>([])
+  const [loadingPlayers, setLoadingPlayers] = useState(false)
+  const [loadingAssets, setLoadingAssets] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      setLoadingPlayers(true)
+      setError('')
+      apiRequest<PageResponse<Player>>(withQuery('/players', {
+        page: 1,
+        page_size: 50,
+        keyword: query.trim() || undefined,
+        sort_by: 'created_at',
+        sort_order: 'desc',
+      }), { signal: controller.signal })
+        .then((result) => setPlayers(result.items))
+        .catch((requestError: unknown) => {
+          if (requestError instanceof DOMException && requestError.name === 'AbortError') return
+          setPlayers([])
+          setError(errorMessage(requestError))
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoadingPlayers(false)
+        })
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query])
+
+  const player = players.find((entry) => entry.id === selected)
+
+  useEffect(() => {
+    if (!selected) {
+      setAssets([])
+      return
+    }
+    const controller = new AbortController()
+    setLoadingAssets(true)
+    setError('')
+    const request = kind === 'inventory'
+      ? loadInventory(selected, controller.signal)
+      : loadCurrencies(selected, controller.signal)
+    request
+      .then(setAssets)
+      .catch((requestError: unknown) => {
+        if (requestError instanceof DOMException && requestError.name === 'AbortError') return
+        setAssets([])
+        setError(errorMessage(requestError))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingAssets(false)
+      })
+    return () => controller.abort()
+  }, [kind, selected])
+
+  return <div className="asset-lookup">
+    <div className="asset-heading"><div><div className="eyebrow">資產管理</div><h1>{kind === 'inventory' ? '玩家背包查詢' : '玩家貨幣查詢'}</h1></div><span className="asset-tag">API 即時資料</span></div>
+    <section className="asset-panel"><h2>選擇玩家</h2>
+      <label>搜尋玩家<input value={query} onChange={(event) => { setQuery(event.target.value); setSelected('') }} placeholder="玩家代碼、暱稱、電子郵件或識別碼" /></label>
+      <label>玩家<select value={selected} onChange={(event) => setSelected(event.target.value)} disabled={loadingPlayers}>
+        <option value="">{loadingPlayers ? '載入玩家中…' : '請選擇玩家'}</option>
+        {players.map((entry) => <option value={entry.id} key={entry.id}>{entry.player_code} · {entry.nickname}</option>)}
+      </select></label>
+      {error && <p className="asset-note" role="alert">{error}</p>}
+      {!loadingPlayers && !players.length && !error && <p className="asset-note">沒有符合條件的玩家。</p>}
+    </section>
+    {player && <section className="asset-panel"><h2>{player.nickname} · 資產摘要</h2>
+      {loadingAssets ? <p className="asset-note">載入資產中…</p> : assets.length ? assets.map((asset) => (
+        <div className="asset-history-row" key={asset.id}><strong>{asset.name}</strong><span>{number(asset.quantity)}</span></div>
+      )) : <p className="asset-note">目前沒有可顯示的資產定義。</p>}
+      <Link className="asset-primary asset-link" to={'/players/' + player.id}>前往玩家詳情操作</Link>
+    </section>}
+  </div>
+}

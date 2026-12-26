@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from 'react'
+import { BookOpen, ClipboardList, Search } from 'lucide-react'
+import { apiRequest, errorMessage, withQuery } from './api'
+import type { AuditLog, CurrencyDefinition, ItemDefinition, PageResponse } from './api'
+import { DateFilterInput } from './DateFilterInput'
+import './catalog-audit.css'
+
+type CatalogKind = 'inventory' | 'currency'
+type CatalogRow = {
+  id: string
+  code: string
+  name: string
+  description: string | null
+  isActive: boolean
+  maxStack: number | null
+  isStackable: boolean | null
+  createdAt: string
+  updatedAt: string
+}
+
+export function CatalogPage() {
+  const [kind, setKind] = useState<CatalogKind>('inventory')
+  const [query, setQuery] = useState('')
+  const [rows, setRows] = useState<CatalogRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [detail, setDetail] = useState<CatalogRow | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    const request = kind === 'inventory'
+      ? apiRequest<ItemDefinition[]>('/items', { signal: controller.signal }).then((items) => items.map((item): CatalogRow => ({
+          id: item.id,
+          code: item.code,
+          name: item.name,
+          description: item.description,
+          isActive: item.is_active,
+          maxStack: item.max_stack,
+          isStackable: item.is_stackable,
+          createdAt: item.created_at,
+          updatedAt: item.updated_at,
+        })))
+      : apiRequest<CurrencyDefinition[]>('/currencies', { signal: controller.signal }).then((currencies) => currencies.map((currency): CatalogRow => ({
+          id: currency.id,
+          code: currency.code,
+          name: currency.name,
+          description: currency.description,
+          isActive: currency.is_active,
+          maxStack: null,
+          isStackable: null,
+          createdAt: currency.created_at,
+          updatedAt: currency.updated_at,
+        })))
+    request
+      .then(setRows)
+      .catch((requestError: unknown) => {
+        if (requestError instanceof DOMException && requestError.name === 'AbortError') return
+        setRows([])
+        setError(errorMessage(requestError))
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+    return () => controller.abort()
+  }, [kind])
+
+  const filtered = rows.filter((row) => `${row.name} ${row.code} ${row.id}`.toLowerCase().includes(query.trim().toLowerCase()))
+
+  return <div className="ca-page">
+    <div className="ca-heading"><div><div className="eyebrow">遊戲資料 / 目錄</div><h1>遊戲目錄</h1><p>檢視遊戲道具與貨幣定義。</p></div><span className="asset-tag">唯讀 · API 即時資料</span></div>
+    <section className="ca-panel">
+      <div className="ca-tabs" aria-label="目錄分類">
+        <button type="button" aria-pressed={kind === 'inventory'} onClick={() => { setKind('inventory'); setQuery(''); setDetail(null) }}>道具目錄</button>
+        <button type="button" aria-pressed={kind === 'currency'} onClick={() => { setKind('currency'); setQuery(''); setDetail(null) }}>貨幣目錄</button>
+      </div>
+      <label className="ca-search"><Search size={17} /><span className="ca-sr">搜尋目錄</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋名稱、代碼或識別碼" /></label>
+      {error ? <div className="ca-empty" role="alert"><strong>無法載入目錄</strong><span>{error}</span></div>
+        : loading ? <div className="ca-empty"><strong>載入目錄中…</strong></div>
+        : filtered.length ? <div className="ca-table-wrap"><table className="ca-table"><thead><tr><th>名稱</th><th>代碼</th><th>狀態</th>{kind === 'inventory' && <th>堆疊上限</th>}<th>詳情</th></tr></thead>
+          <tbody>{filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.code}</td><td>{row.isActive ? '啟用' : '停用'}</td>
+            {kind === 'inventory' && <td>{row.maxStack === 1 ? '不可堆疊' : row.maxStack?.toLocaleString('zh-TW')}</td>}
+            <td><button type="button" className="asset-button" onClick={() => setDetail(row)}>查看</button></td></tr>)}</tbody></table></div>
+        : <div className="ca-empty"><strong>沒有符合條件的目錄項目。</strong></div>}
+      <p className="asset-note">共 {filtered.length} 筆</p>
+    </section>
+    {detail && <DetailDialog title={detail.name} onClose={() => setDetail(null)}>
+      <dl className="ca-dl">
+        <div><dt>識別碼</dt><dd>{detail.id}</dd></div>
+        <div><dt>代碼</dt><dd>{detail.code}</dd></div>
+        <div><dt>類別</dt><dd>{kind === 'inventory' ? '道具' : '貨幣'}</dd></div>
+        <div><dt>狀態</dt><dd>{detail.isActive ? '啟用' : '停用'}</dd></div>
+        <div><dt>說明</dt><dd>{detail.description ?? '—'}</dd></div>
+        {kind === 'inventory' && <div><dt>堆疊上限</dt><dd>{detail.maxStack}</dd></div>}
+        <div><dt>建立時間</dt><dd>{displayDate(detail.createdAt)}</dd></div>
+        <div><dt>更新時間</dt><dd>{displayDate(detail.updatedAt)}</dd></div>
+      </dl>
+    </DetailDialog>}
+  </div>
+}
+
+function displayDate(value: string) {
+  return new Date(value).toLocaleString('zh-TW', { timeZone: 'UTC' }) + ' UTC'
+}
+
+export function AuditPage() {
+  const [action, setAction] = useState('')
+  const [resource, setResource] = useState('')
+  const [status, setStatus] = useState('')
+  const [resourceId, setResourceId] = useState('')
+  const [from, setFrom] = useState('')
+  const [until, setUntil] = useState('')
+  const [page, setPage] = useState(1)
+  const [result, setResult] = useState<PageResponse<AuditLog> | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [selected, setSelected] = useState<AuditLog | null>(null)
+  const dateError = Boolean(from && until && from > until)
+
+  useEffect(() => {
+    if (dateError) {
+      setResult(null)
+      setLoading(false)
+      setError('')
+      return
+    }
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      setLoading(true)
+      setError('')
+      apiRequest<PageResponse<AuditLog>>(withQuery('/audit-logs', {
+        page,
+        page_size: 20,
+        action: action.trim() || undefined,
+        resource_type: resource.trim() || undefined,
+        resource_id: resourceId.trim() || undefined,
+        status: status || undefined,
+        created_after: from ? `${from}T00:00:00Z` : undefined,
+        created_before: until ? `${until}T23:59:59Z` : undefined,
+      }), { signal: controller.signal })
+        .then(setResult)
+        .catch((requestError: unknown) => {
+          if (requestError instanceof DOMException && requestError.name === 'AbortError') return
+          setResult(null)
+          setError(errorMessage(requestError))
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false)
+        })
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [action, resource, resourceId, status, from, until, page, dateError])
+
+  const pages = Math.max(1, result?.pages ?? 1)
+
+  return <div className="ca-page">
+    <div className="ca-heading"><div><div className="eyebrow">遊戲資料 / 業務紀錄</div><h1>稽核紀錄</h1><p>追蹤玩家狀態與資產異動。</p></div><span className="asset-tag">API 即時資料</span></div>
+    <section className="ca-panel">
+      <h2>查詢條件</h2>
+      <div className="ca-filters">
+        <label>操作類型<input value={action} onChange={(event) => { setAction(event.target.value); setPage(1) }} placeholder="例如 player.ban" /></label>
+        <label>資源類型<input value={resource} onChange={(event) => { setResource(event.target.value); setPage(1) }} placeholder="例如 player" /></label>
+        <label>資源識別碼<input value={resourceId} onChange={(event) => { setResourceId(event.target.value); setPage(1) }} placeholder="UUID" /></label>
+        <label>結果<select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="">全部</option><option value="success">成功</option><option value="failure">失敗</option></select></label>
+        <label>起日（UTC）<DateFilterInput value={from} max={until} onCommit={(value) => { setFrom(value); setPage(1) }} /></label>
+        <label>迄日（UTC）<DateFilterInput value={until} min={from} onCommit={(value) => { setUntil(value); setPage(1) }} /></label>
+      </div>
+      {dateError && <p role="alert">起日不可晚於迄日。</p>}
+      <button type="button" className="asset-button" onClick={() => { setAction(''); setResource(''); setResourceId(''); setStatus(''); setFrom(''); setUntil(''); setPage(1) }}>清除條件</button>
+    </section>
+    <section className="ca-panel">
+      <div className="ca-heading"><h2>稽核紀錄列表</h2><span className="asset-note">{loading ? '載入中…' : `共 ${result?.total ?? 0} 筆`}</span></div>
+      {error ? <div className="ca-empty" role="alert"><strong>無法載入稽核紀錄</strong><span>{error}</span></div>
+        : loading && !result ? <div className="ca-empty"><strong>載入稽核紀錄中…</strong></div>
+        : result?.items.length ? <div className="ca-table-wrap"><table className="ca-table"><thead><tr><th>時間</th><th>操作</th><th>資源</th><th>結果</th><th>詳情</th></tr></thead>
+          <tbody>{result.items.map((row) => <tr key={row.id}>
+            <td>{displayDate(row.created_at)}</td><td>{row.action}</td><td>{row.resource_type}<small>{row.resource_id ?? '—'}</small></td><td>{row.status === 'success' ? '成功' : '失敗'}</td>
+            <td><button type="button" className="asset-button" onClick={() => setSelected(row)}>查看</button></td></tr>)}</tbody></table></div>
+        : <div className="ca-empty"><ClipboardList size={25} /><strong>目前沒有符合條件的紀錄</strong><span>請調整查詢條件。</span></div>}
+      <div className="player-pagination"><span>第 {page} / {pages} 頁</span><div>
+        <button type="button" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)} aria-label="上一頁">‹</button>
+        <button type="button" disabled={page >= pages || loading} onClick={() => setPage(page + 1)} aria-label="下一頁">›</button></div></div>
+    </section>
+    {selected && <DetailDialog title="稽核紀錄詳情" onClose={() => setSelected(null)}>
+      <dl className="ca-dl">
+        <div><dt>操作</dt><dd>{selected.action}</dd></div>
+        <div><dt>時間</dt><dd>{displayDate(selected.created_at)}</dd></div>
+        <div><dt>操作者</dt><dd>{selected.actor_id ?? selected.actor_type}</dd></div>
+        <div><dt>資源</dt><dd>{selected.resource_type} · {selected.resource_id ?? '—'}</dd></div>
+        <div><dt>結果</dt><dd>{selected.status === 'success' ? '成功' : '失敗'}</dd></div>
+        <div><dt>Request ID</dt><dd>{selected.request_id}</dd></div>
+        {selected.error_message && <div><dt>錯誤</dt><dd>{selected.error_message}</dd></div>}
+      </dl>
+      <div className="ca-diff">
+        <div><strong>異動前</strong><pre>{JSON.stringify(selected.old_values, null, 2)}</pre></div>
+        <div><strong>異動後</strong><pre>{JSON.stringify(selected.new_values, null, 2)}</pre></div>
+      </div>
+    </DetailDialog>}
+  </div>
+}
+
+function DetailDialog({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => dialog?.close() }, [])
+  return <dialog ref={ref} className="asset-dialog ca-dialog" onCancel={(event) => { event.preventDefault(); onClose() }} aria-label={title}>
+    <div className="ca-dialog-title"><BookOpen size={18} /><h2>{title}</h2></div>{children}
+    <button type="button" className="asset-button" onClick={onClose}>關閉</button>
+  </dialog>
+}

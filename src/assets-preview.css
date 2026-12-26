@@ -1,0 +1,30 @@
+.asset-panel, .asset-lookup .asset-panel { border: 1px solid #2c3445; border-radius: 12px; background: #141923; padding: 19px; margin: 16px 0; color: #dce2ef; }
+.asset-heading, .asset-history-row, .asset-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.asset-heading h2, .asset-panel h2, .asset-dialog h2 { margin: 5px 0 12px; font-size: 20px; }
+.asset-tag { border: 1px solid #51476f; color: #c2b4ff; padding: 5px 9px; border-radius: 20px; font-size: 12px; }
+.asset-tabs { display: flex; gap: 5px; border-bottom: 1px solid #30384a; margin-top: 8px; }
+.asset-tabs button { border: 0; background: transparent; color: #98a4bb; padding: 11px 13px; cursor: pointer; font-size: 14px; }
+.asset-tabs .asset-tab-active { color: #c2b5ff; border-bottom: 2px solid #a18cff; }
+.asset-note { color: #98a4b8; font-size: 13px; line-height: 1.6; }
+.asset-table-wrap { overflow-x: auto; }
+.asset-table { border-collapse: collapse; width: 100%; text-align: left; font-size: 14px; }
+.asset-table th, .asset-table td { border-top: 1px solid #2b3343; padding: 12px 9px; white-space: nowrap; }
+.asset-table th { color: #96a2b7; font-size: 12px; }
+.asset-button, .asset-primary { border-radius: 7px; padding: 8px 13px; cursor: pointer; font-size: 13px; }
+.asset-button { border: 1px solid #424c61; background: #202738; color: #d7dcec; }
+.asset-primary { border: 0; background: #a18cff; color: #17112d; font-weight: 650; }
+.asset-primary:disabled { opacity: .45; cursor: not-allowed; }
+.asset-history-row { padding: 12px 0; border-bottom: 1px solid #2b3343; font-size: 14px; }
+.asset-history-row small, .asset-receipt span { display: block; color: #a3aec2; margin-top: 4px; }
+.asset-receipt, .asset-preview-balance { border: 1px solid #3c4961; border-radius: 8px; background: #1b2433; padding: 12px; margin-top: 12px; }
+.asset-dialog { width: min(440px, calc(100% - 32px)); color: #e2e7f2; background: #171d29; border: 1px solid #414b61; border-radius: 13px; padding: 22px; }
+.asset-dialog::backdrop { background: #050810bb; }
+.asset-dialog p { color: #aab5c9; font-size: 14px; line-height: 1.6; }
+.asset-dialog label, .asset-lookup label { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 13px; color: #c5cee0; }
+.asset-dialog input, .asset-dialog select, .asset-dialog textarea, .asset-lookup input, .asset-lookup select { border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #e1e6f2; padding: 9px; font: inherit; }
+.asset-dialog textarea { min-height: 70px; }
+.asset-dialog-actions { justify-content: flex-end; margin-top: 15px; }
+.asset-preview-balance span, .asset-preview-balance strong { display: block; }
+.asset-preview-balance span { color: #99a7be; font-size: 12px; margin-bottom: 5px; }
+.asset-cancel { border: 0; background: transparent; color: #a6b1c7; cursor: pointer; margin-top: 10px; }
+.asset-link { display: inline-block; margin-top: 15px; }

@@ -1,0 +1,67 @@
+.players-page { display: grid; gap: 16px; }
+.player-page-heading h1, .player-detail-heading h1 { margin: 6px 0; font-size: 29px; }
+.player-page-heading p, .player-detail-heading p, .player-muted { margin: 0; color: #98a4b8; font-size: 14px; line-height: 1.6; }
+.player-preview-notice { display: flex; flex-wrap: wrap; gap: 6px 12px; border: 1px solid #544531; border-radius: 9px; background: #211b15; padding: 11px 14px; color: #d5b98e; font-size: 13px; line-height: 1.5; }
+.player-panel { border: 1px solid #293140; border-radius: 12px; background: #11161f; padding: 18px; }
+.player-panel-title, .player-results-header, .player-pagination, .player-pagination > div, .player-detail-heading, .player-detail-heading p, .player-dialog-actions { display: flex; align-items: center; gap: 10px; }
+.player-panel-title { color: #ad9fff; }
+.player-panel-title h2 { margin: 0; color: #e6eaf3; font-size: 17px; }
+.player-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 17px; }
+.player-filters label, .player-dialog label { display: flex; flex-direction: column; gap: 6px; color: #b4bfd0; font-size: 12px; }
+.player-filters input, .player-filters select, .player-pagination select, .player-dialog textarea { width: 100%; min-height: 38px; border: 1px solid #354054; border-radius: 7px; background: #0c111a; color: #e1e6ef; padding: 8px 10px; font: inherit; }
+.player-filters input[type="date"] { color-scheme: dark; cursor: text; }
+.player-input-icon { position: relative; display: block; }
+.player-input-icon svg { position: absolute; top: 11px; left: 10px; color: #8390a5; }
+.player-input-icon input { padding-left: 34px; }
+.player-filter-footer { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; color: #f1a4a4; font-size: 12px; }
+.player-button-muted, .player-pagination button, .player-action-danger, .player-action-primary { border: 1px solid #374154; border-radius: 7px; background: #192130; color: #d6deec; padding: 8px 13px; cursor: pointer; font: inherit; font-size: 13px; }
+.player-action-danger { border-color: #87484c; background: #562c34; color: #ffd8d8; }
+.player-action-primary { border-color: #6557ad; background: #493b89; color: #f0ebff; }
+.player-pagination button:disabled, .player-dialog button:disabled { cursor: not-allowed; opacity: .45; }
+.player-results { padding: 0; overflow: hidden; }
+.player-results-header, .player-pagination { justify-content: space-between; padding: 16px 18px; }
+.player-results-header > span, .player-pagination { color: #98a4b8; font-size: 13px; }
+.player-table-wrap { overflow-x: auto; }
+.player-table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; font-size: 13px; }
+.player-table th, .player-table td { border-top: 1px solid #252d3b; padding: 12px 16px; }
+.player-table th { background: #161c28; color: #99a6ba; font-size: 12px; font-weight: 600; }
+.player-table td { color: #c5cddd; }
+.player-table td small { display: block; margin-top: 4px; color: #8390a5; font-size: 11px; }
+.player-name-link, .player-detail-link, .player-back { color: #b4a5ff; }
+.player-name-link { font-weight: 650; }
+.player-name-link:hover, .player-detail-link:hover, .player-back:hover { text-decoration: underline; }
+.player-status { display: inline-flex; align-items: center; gap: 6px; border: 1px solid; border-radius: 999px; padding: 3px 9px; font-size: 12px; line-height: 1.4; }
+.player-status span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.player-status-active { border-color: #31624d; background: #183428; color: #8cddb1; }
+.player-status-suspended { border-color: #73582e; background: #36291a; color: #eac083; }
+.player-status-banned { border-color: #74434a; background: #382128; color: #f0a3ad; }
+.player-pagination { flex-wrap: wrap; border-top: 1px solid #252d3b; }
+.player-pagination label { display: flex; align-items: center; gap: 8px; }
+.player-pagination select { width: auto; min-height: 30px; padding: 4px 8px; }
+.player-pagination button { display: grid; width: 30px; height: 30px; place-items: center; padding: 0; }
+.player-empty { display: flex; min-height: 100px; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #95a1b5; font-size: 13px; }
+.player-empty strong { color: #d7ddeb; }
+.player-back { display: inline-flex; width: fit-content; align-items: center; gap: 7px; font-size: 13px; }
+.player-detail-heading { justify-content: space-between; flex-wrap: wrap; }
+.player-details-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 19px 0 0; }
+.player-details-grid dt, .player-change-list small { color: #8996ab; font-size: 12px; }
+.player-details-grid dd { margin: 5px 0 0; color: #d8dfeb; font-size: 14px; overflow-wrap: anywhere; }
+.player-change-list { list-style: none; padding: 0; margin: 12px 0 0; }
+.player-change-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-top: 1px solid #293140; padding: 10px 0; color: #c6cfdf; font-size: 13px; }
+.player-success { border: 1px solid #31624d; border-radius: 8px; background: #183428; padding: 10px; color: #8cddb1; font-size: 13px; }
+.player-dialog { width: min(440px, calc(100% - 32px)); border: 1px solid #394256; border-radius: 12px; background: #141a25; color: #e4e9f3; padding: 22px; }
+.player-dialog::backdrop { background: rgba(4, 6, 12, .72); }
+.player-dialog h2 { margin: 7px 0; font-size: 21px; }
+.player-dialog p { color: #a9b4c6; font-size: 13px; line-height: 1.6; }
+.player-dialog textarea { min-height: 85px; resize: vertical; }
+.player-dialog-actions { justify-content: flex-end; margin-top: 15px; }
+.players-page :focus-visible { outline: 2px solid #aa9aff; outline-offset: 2px; }
+@media (max-width: 850px) {
+  .player-filters, .player-details-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .player-filters, .player-details-grid { grid-template-columns: 1fr; }
+  .player-panel { padding: 13px; }
+  .player-results { padding: 0; }
+  .player-results-header, .player-pagination { padding: 12px; }
+}
