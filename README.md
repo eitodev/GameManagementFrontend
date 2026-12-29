@@ -77,16 +77,21 @@ npm run build
 
 ```text
 src/
-  App.tsx                  應用版面與路由
-  PlayersPage.tsx          玩家列表與詳情
-  AssetsPreview.tsx        玩家背包、貨幣與交易歷史介面
-  CatalogAudit.tsx        遊戲目錄與稽核紀錄
-  CatalogEditor.tsx       道具與貨幣表單
-  GovernancePage.tsx     管理員與角色頁面
-  DocumentsPage.tsx      營運筆記
-  api.ts                 API 請求與資料型別
-  auth.tsx               登入狀態與介面權限
-  *.css                  頁面與元件樣式
+  App.tsx                     應用版面與路由
+  PlayersPage.tsx             玩家列表與詳情
+  AssetPages.tsx              玩家背包、貨幣與交易歷史介面
+  CatalogAudit.tsx            遊戲目錄與稽核紀錄
+  CatalogEditor.tsx           道具與貨幣表單
+  GovernancePage.tsx          管理員與角色頁面
+  DocumentsPage.tsx           營運筆記
+  HelpAndErrors.tsx           說明對話框、404 與錯誤邊界
+  LockedAction.tsx            不可用操作按鈕與權限不足提示
+  api.ts                      API 請求與資料型別
+  auth.tsx                    登入狀態與介面權限
+  pendingAssetOperations.ts   待確認資產操作（operation_id 持久化與安全重送）
+  guideSteps.ts               展示導覽步驟定義
+  asset-pages.css             資產頁面樣式
+  *.css                       其他頁面與元件樣式
 tests/                   前端單元測試
 scripts/                 專案檢查工具
 ```
