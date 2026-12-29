@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { KeyRound, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { Eye, KeyRound, ShieldCheck, UserCog, Users } from 'lucide-react'
 import { apiRequest, errorMessage, withQuery } from './api'
 import type { AdminUser, PageResponse, Permission, Role } from './api'
 import { useAuth } from './auth'
@@ -228,6 +228,8 @@ export function RolesPage() {
   const [notice, setNotice] = useState('')
   const [editor, setEditor] = useState<Role | null | undefined>(undefined)
   const [permissionRole, setPermissionRole] = useState<Role | null>(null)
+  const [viewingRole, setViewingRole] = useState<Role | null>(null)
+  const [expandedRoleIds, setExpandedRoleIds] = useState<Set<string>>(new Set())
   const [deleting, setDeleting] = useState<Role | null>(null)
 
   const load = useCallback(async () => {
@@ -244,7 +246,7 @@ export function RolesPage() {
   useEffect(() => { void load() }, [load])
 
   async function afterChange(message: string) {
-    setNotice(message); setEditor(undefined); setPermissionRole(null); setDeleting(null); await load()
+    setNotice(message); setEditor(undefined); setPermissionRole(null); setViewingRole(null); setDeleting(null); await load()
   }
 
   return (
@@ -269,22 +271,26 @@ export function RolesPage() {
               <thead><tr><th>角色</th><th>Permission</th><th>操作</th></tr></thead>
               <tbody>{roles.map((role) => {
                 const ownRole = currentAdmin?.roles?.includes(role.name) ?? false
+                const expanded = expandedRoleIds.has(role.id)
+                const visiblePermissions = expanded ? role.permissions : role.permissions.slice(0, 8)
                 return (
                   <tr key={role.id}>
                     <td><strong>{role.name}</strong>{role.is_system && <span className="system-badge">系統角色</span>}<small>{role.description ?? '—'}</small></td>
-                    <td><div className="gov-tags">{role.permissions.slice(0, 8).map((permission) => <span className="gov-tag" key={permission.id}>{permission.code}</span>)}{role.permissions.length > 8 && <span className="gov-tag">+{role.permissions.length - 8}</span>}{!role.permissions.length && <span className="gov-note">無 Permission</span>}</div></td>
+                    <td><div className="gov-tags">{visiblePermissions.map((permission) => <span className="gov-tag" key={permission.id}>{permission.code}</span>)}{role.permissions.length > 8 && <button type="button" className="gov-tag gov-tag-button" aria-expanded={expanded} aria-label={expanded ? `收合 ${role.name} 的 Permission` : `展開 ${role.name} 其餘 ${role.permissions.length - 8} 個 Permission`} onClick={() => setExpandedRoleIds((previous) => { const next = new Set(previous); if (next.has(role.id)) next.delete(role.id); else next.add(role.id); return next })}>{expanded ? '收合' : `+${role.permissions.length - 8} 展開`}</button>}{!role.permissions.length && <span className="gov-note">無 Permission</span>}</div></td>
                     <td><div className="gov-actions">
                       {!hasPermission('role:update')
                         ? <LockedActionButton className="gov-button" reason={permissionReason('role:update', '修改角色')}>編輯</LockedActionButton>
                         : role.is_system
                           ? <LockedActionButton className="gov-button" reason="系統角色不可修改。請先新增自訂角色再測試。">編輯</LockedActionButton>
                           : <button type="button" className="gov-button" onClick={() => setEditor(role)}>編輯</button>}
-                      {!hasPermission('role:update')
-                        ? <LockedActionButton className="gov-button" reason={permissionReason('role:update', '修改角色 Permission')}>Permission</LockedActionButton>
-                        : !hasPermission('permission:read')
+                      {role.is_system
+                        ? !hasPermission('permission:read')
                           ? <LockedActionButton className="gov-button" reason={permissionReason('permission:read', '查看 Permission 清單')}>Permission</LockedActionButton>
-                          : role.is_system
-                            ? <LockedActionButton className="gov-button" reason="系統角色的 Permission 不可修改。請先新增自訂角色再測試。">Permission</LockedActionButton>
+                          : <button type="button" className="gov-button" onClick={() => setViewingRole(role)}><Eye size={14} /> Permission</button>
+                        : !hasPermission('role:update')
+                          ? <LockedActionButton className="gov-button" reason={permissionReason('role:update', '修改角色 Permission')}>Permission</LockedActionButton>
+                          : !hasPermission('permission:read')
+                            ? <LockedActionButton className="gov-button" reason={permissionReason('permission:read', '查看 Permission 清單')}>Permission</LockedActionButton>
                             : ownRole
                               ? <LockedActionButton className="gov-button" reason="不能修改自己所屬角色的 Permission。">Permission</LockedActionButton>
                               : <button type="button" className="gov-button" onClick={() => setPermissionRole(role)}><KeyRound size={14} /> Permission</button>}
@@ -302,6 +308,7 @@ export function RolesPage() {
       </section>
       {editor !== undefined && <RoleEditor role={editor} onClose={() => setEditor(undefined)} onSaved={() => void afterChange(editor ? '角色已更新。' : '角色已建立。')} />}
       {permissionRole && <PermissionEditor role={permissionRole} permissions={permissions} onClose={() => setPermissionRole(null)} onSaved={() => void afterChange('角色 Permission 已更新。')} />}
+      {viewingRole && <PermissionViewer role={viewingRole} onClose={() => setViewingRole(null)} />}
       {deleting && <DeleteDialog title="刪除角色" text={`確定刪除 ${deleting.name}？若仍指派給管理員，後端會拒絕刪除。`} onClose={() => setDeleting(null)} onConfirm={async () => {
         await apiRequest<void>(`/roles/${deleting.id}`, { method: 'DELETE' })
         await afterChange('角色已刪除。')
@@ -337,18 +344,47 @@ function RoleEditor({ role, onClose, onSaved }: { role: Role | null; onClose: ()
   )
 }
 
+function groupPermissions(permissions: Permission[]) {
+  const grouped = new Map<string, Permission[]>()
+  for (const permission of permissions) {
+    const group = permission.code.split(':')[0]
+    grouped.set(group, [...(grouped.get(group) ?? []), permission])
+  }
+  return [...grouped.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([group, items]) => [group, [...items].sort((a, b) => a.code.localeCompare(b.code))] as const)
+}
+
+function PermissionViewer({ role, onClose }: { role: Role; onClose: () => void }) {
+  const groups = useMemo(() => groupPermissions(role.permissions), [role.permissions])
+  return (
+    <Dialog title={`查看 Permission：${role.name}`} onClose={onClose}>
+      <p>此角色共有 {role.permissions.length} 個 Permission。系統角色僅供查看，不可修改；若要測試權限調整，請先新增自訂角色。</p>
+      {groups.length ? groups.map(([group, items]) => (
+        <section className="gov-permission-group" key={group}>
+          <h3>{group}</h3>
+          <div className="gov-permission-readonly-list">
+            {items.map((permission) => (
+              <div className="gov-permission-readonly" key={permission.id}>
+                <strong>{permission.code}</strong>
+                <small>{permission.description ?? permission.name}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+      )) : <p>此角色沒有 Permission。</p>}
+      <div className="gov-dialog-actions">
+        <button type="button" className="gov-button" onClick={onClose}>關閉</button>
+      </div>
+    </Dialog>
+  )
+}
+
 function PermissionEditor({ role, permissions, onClose, onSaved }: { role: Role; permissions: Permission[]; onClose: () => void; onSaved: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(new Set(role.permissions.map((permission) => permission.id)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const groups = useMemo(() => {
-    const grouped = new Map<string, Permission[]>()
-    for (const permission of permissions) {
-      const group = permission.code.split(':')[0]
-      grouped.set(group, [...(grouped.get(group) ?? []), permission])
-    }
-    return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))
-  }, [permissions])
+  const groups = useMemo(() => groupPermissions(permissions), [permissions])
   return (
     <Dialog title={`編輯 Permission：${role.name}`} onClose={onClose}>
       <p>已選 {selected.size} / {permissions.length} 個 Permission。儲存後，擁有此角色的管理員下一次請求即套用。</p>
