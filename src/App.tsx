@@ -11,6 +11,7 @@ import { PlayerDetailPage, PlayerListPage } from './PlayersPage'
 import { AdminUsersPage, ForbiddenPage, RolesPage } from './GovernancePage'
 import { DocumentsPage } from './DocumentsPage'
 import { UNAVAILABLE_ACTION_EVENT } from './LockedAction'
+import { useModalScrollLock } from './modalScrollLock'
 import './governance.css'
 import type { ReactNode } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -99,6 +100,7 @@ function AppShell() {
   const { admin, logout, hasPermission } = useAuth()
   const navigate = useNavigate()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  useModalScrollLock(mobileNavOpen)
   const [helpOpen, setHelpOpen] = useState(false)
   const [unavailableReason, setUnavailableReason] = useState('')
   const menuButton = useRef<HTMLButtonElement>(null)

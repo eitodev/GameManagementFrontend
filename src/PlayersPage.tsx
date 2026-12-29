@@ -10,6 +10,7 @@ import { DateFilterInput } from './DateFilterInput'
 import './players.css'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
+import { useModalScrollLock } from './modalScrollLock'
 
 const statusLabels: Record<PlayerStatus, string> = {
   active: '正常',
@@ -255,6 +256,7 @@ function StatusDialog({ player, operation, onClose, onConfirm }: {
   onConfirm: (reason: string) => Promise<void>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -291,6 +293,7 @@ function StatusDialog({ player, operation, onClose, onConfirm }: {
 
 function EmailDialog({ player, onClose, onSaved }: { player: Player; onClose: () => void; onSaved: (player: Player) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [email, setEmail] = useState(player.email ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -318,6 +321,7 @@ function EmailDialog({ player, onClose, onSaved }: { player: Player; onClose: ()
 
 function DeletePlayerDialog({ player, onClose, onDeleted }: { player: Player; onClose: () => void; onDeleted: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close() }, [])
