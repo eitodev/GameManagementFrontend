@@ -20,7 +20,6 @@ import {
   ArrowDownToLine,
   ArrowUpRight,
   BadgeCheck,
-  ChevronDown,
   CircleDollarSign,
   FileText,
   Gamepad2,
@@ -146,10 +145,10 @@ function AppShell() {
           <button className="icon-button mobile-close" onClick={() => setMobileNavOpen(false)} aria-label="關閉選單"><X size={18} /></button>
         </div>
 
-        <div className="workspace-switcher">
-          <div className="workspace-icon">遊</div>
+        <div className="workspace-environment" aria-label="遊戲管理平台，展示工作區，展示環境">
+          <div className="workspace-icon" aria-hidden="true">遊</div>
           <div className="workspace-copy"><strong>遊戲管理平台</strong><span>展示工作區</span></div>
-          <ChevronDown size={15} className="muted-icon" />
+          <span className="workspace-environment-badge"><span className="workspace-environment-dot" aria-hidden="true" />展示環境</span>
         </div>
 
         <nav className="primary-nav" aria-label="主要導覽">
