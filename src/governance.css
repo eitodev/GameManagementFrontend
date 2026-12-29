@@ -26,9 +26,17 @@
 .gov-tag-button { cursor: pointer; font: inherit; color: #c2b4ff; border-color: #51476f; background: #241d3d; }
 .gov-tag-button:hover { border-color: #7768c9; background: #2d2450; }
 .gov-tag-button:focus-visible { outline: 2px solid #a18cff; outline-offset: 2px; }
-.gov-dialog { width: min(680px, calc(100% - 32px)); max-height: 88vh; overflow: auto; color: #e2e7f2; background: #171d29; border: 1px solid #414b61; border-radius: 13px; padding: 22px; }
+.gov-dialog { width: min(680px, calc(100% - 32px)); max-height: 88vh; overflow: hidden; color: #e2e7f2; background: #171d29; border: 1px solid #414b61; border-radius: 13px; padding: 0; }
+.gov-dialog[open] { display: flex; flex-direction: column; }
 .gov-dialog::backdrop { background: #050810bb; }
-.gov-dialog h2 { margin: 5px 0 10px; font-size: 21px; }
+.gov-dialog-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: 0 0 auto; padding: 18px 22px 14px; border-bottom: 1px solid #30384a; background: #171d29; }
+.gov-dialog h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+.gov-dialog-close { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 36px; height: 36px; border: 1px solid #424c61; border-radius: 8px; background: #202738; color: #d7dcec; cursor: pointer; }
+.gov-dialog-close:hover:not(:disabled) { border-color: #7768c9; background: #2d2450; }
+.gov-dialog-close:focus-visible { outline: 2px solid #a18cff; outline-offset: 2px; }
+.gov-dialog-close:disabled { opacity: .45; cursor: not-allowed; }
+.gov-dialog-body { min-height: 0; overflow-y: auto; padding: 18px 22px 22px; }
+.gov-dialog-footer { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 9px; flex: 0 0 auto; flex-wrap: wrap; padding: 14px 22px 18px; border-top: 1px solid #30384a; background: #171d29; }
 .gov-dialog p { color: #aab5c9; font-size: 14px; line-height: 1.6; }
 .gov-dialog label { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 13px; color: #c5cee0; }
 .gov-dialog input, .gov-dialog textarea, .gov-search input { border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #e1e6f2; padding: 9px; font: inherit; }
@@ -47,6 +55,11 @@
 .gov-permission-readonly small { color: #8f9bb1; margin-top: 3px; line-height: 1.45; }
 .gov-search { display: flex; align-items: center; gap: 8px; max-width: 420px; color: #a6b2c7; margin: 12px 0; }
 .gov-search input { width: 100%; }
+.gov-permission-search { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; }
+.gov-permission-search label { flex: 1 1 360px; margin: 0; }
+.gov-permission-search-input { display: flex; align-items: center; gap: 8px; border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #a6b2c7; padding: 0 10px; }
+.gov-permission-search-input input { width: 100%; border: 0; background: transparent; padding: 9px 0; outline: none; }
+.gov-permission-search-input:focus-within { border-color: #7768c9; box-shadow: 0 0 0 2px #a18cff55; }
 .gov-empty { display: flex; min-height: 150px; align-items: center; justify-content: center; flex-direction: column; gap: 9px; color: #9da9bd; font-size: 13px; text-align: center; }
 .gov-empty strong { color: #d9e0ee; font-size: 16px; }
 .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
@@ -54,7 +67,7 @@
 .guide-step strong, .guide-step span { display: block; }
 .guide-step span { color: #98a4b8; font-size: 13px; line-height: 1.55; margin-top: 6px; }
 .guide-step a { color: #b8a8ff; display: inline-block; margin-top: 10px; font-size: 13px; }
-@media (max-width: 620px) { .gov-panel { padding: 13px; } .gov-dialog { padding: 17px; } }
+@media (max-width: 620px) { .gov-panel { padding: 13px; } .gov-dialog-header { padding: 15px 17px 12px; } .gov-dialog-body { padding: 15px 17px 18px; } .gov-dialog-footer { padding: 12px 17px 15px; } }
 .locked-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; opacity: .52; filter: saturate(.55); cursor: not-allowed !important; }
 .locked-action:hover { opacity: .72; }
 .unavailable-toast { position: fixed; right: 22px; bottom: 22px; z-index: 1000; max-width: min(430px, calc(100vw - 32px)); border: 1px solid #74434a; border-radius: 10px; background: #2b1b22; color: #ffd8d8; padding: 13px 15px; box-shadow: 0 16px 45px rgba(0,0,0,.42); font-size: 14px; line-height: 1.55; }
