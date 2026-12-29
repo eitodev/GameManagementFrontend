@@ -7,10 +7,11 @@
 .ca-tabs button { background: transparent; color: #9eaac0; border: 0; padding: 10px 13px; cursor: pointer; font-size: 14px; }
 .ca-tabs button[aria-pressed=true] { color: #c0b2ff; border-bottom: 2px solid #a18cff; }
 .ca-search { display: flex; align-items: center; gap: 8px; color: #a6b2c7; max-width: 380px; margin: 15px 0; }
-.ca-search input { width: 100%; }
-.ca-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: 12px; margin-bottom: 12px; }
-.ca-filters label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #b4bfd2; }
-.ca-page input, .ca-page select { border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #e1e6f2; padding: 9px; font: inherit; min-width: 0; }
+.ca-search input { box-sizing: border-box; width: 100%; min-width: 0; }
+.ca-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.ca-filters label { display: flex; min-width: 0; flex-direction: column; gap: 6px; font-size: 13px; color: #b4bfd2; }
+.ca-page input, .ca-page select { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #e1e6f2; padding: 9px; font: inherit; }
+.ca-panel > .asset-button { display: inline-flex; }
 .ca-page input[type="date"] { color-scheme: dark; cursor: text; }
 .ca-table-wrap { overflow-x: auto; }
 .ca-table { border-collapse: collapse; width: 100%; text-align: left; font-size: 14px; }
@@ -27,4 +28,7 @@
 .ca-dialog { max-height: 85vh; overflow: auto; }
 .ca-dialog-title { display: flex; align-items: center; gap: 8px; color: #c1b2ff; }
 .ca-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 1280px) { .ca-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .ca-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .ca-panel { padding: 13px; } .ca-diff { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .ca-filters { grid-template-columns: minmax(0, 1fr); } }
