@@ -53,7 +53,7 @@ export default function LoginPage() {
     setNotice('')
     try {
       await demoLogin(account)
-      navigate('/overview', { replace: true })
+      navigate(state?.from?.startsWith('/') ? state.from : '/overview', { replace: true })
     } catch (error) {
       setNotice(error instanceof ApiError && error.status === 404
         ? '一鍵展示登入尚未啟用。請確認後端 Demo 環境與 Showcase／Viewer 帳號已建立，或改用一般登入。'

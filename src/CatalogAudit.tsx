@@ -12,9 +12,11 @@ import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
 import { useModalScrollLock } from './modalScrollLock'
 import { auditTargetTitle, formatAuditTarget } from './auditTarget'
+import { adminPartitionKey, findPendingForCatalog, usePendingAssetOperations } from './pendingAssetOperations'
 
 export function CatalogPage() {
-  const { hasPermission } = useAuth()
+  const { admin, hasPermission } = useAuth()
+  const pendingStore = usePendingAssetOperations(adminPartitionKey(admin))
   const [kind, setKind] = useState<CatalogKind>('inventory')
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<CatalogRow[]>([])
@@ -88,11 +90,17 @@ export function CatalogPage() {
           <tbody>{filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong>{row.isDemoSeed && <span className="seed-badge">系統預置</span>}</td><td>{row.code}</td><td>{row.isActive ? '啟用' : '停用'}</td>
             {kind === 'inventory' && <td>{row.maxStack === 1 ? '不可堆疊' : row.maxStack?.toLocaleString('zh-TW')}</td>}
             <td><button type="button" className="asset-button" onClick={() => setDetail(row)}>查看</button>
-              {!hasPermission(kind === 'inventory' ? 'item:update' : 'currency:update')
-                ? <LockedActionButton className="asset-button" reason={permissionReason(kind === 'inventory' ? 'item:update' : 'currency:update', `修改${kind === 'inventory' ? '道具' : '貨幣'}定義`)}>修改</LockedActionButton>
-                : row.isDemoSeed
-                  ? <LockedActionButton className="asset-button" reason="系統預置目錄不可修改、停用或刪除。請先新增自己的目錄定義再測試。">修改</LockedActionButton>
-                  : <button type="button" className="asset-button" onClick={() => setEditor({ row })}>修改</button>}</td></tr>)}</tbody></table></div>
+              {(() => {
+                const catalogPending = findPendingForCatalog(pendingStore.operations, kind, row.id)
+                if (catalogPending.length) {
+                  return <LockedActionButton className="asset-button" reason={`此目錄定義有 ${catalogPending.length} 筆待確認資產操作，請先完成結案再修改、停用或刪除。`}>修改</LockedActionButton>
+                }
+                return !hasPermission(kind === 'inventory' ? 'item:update' : 'currency:update')
+                  ? <LockedActionButton className="asset-button" reason={permissionReason(kind === 'inventory' ? 'item:update' : 'currency:update', `修改${kind === 'inventory' ? '道具' : '貨幣'}定義`)}>修改</LockedActionButton>
+                  : row.isDemoSeed
+                    ? <LockedActionButton className="asset-button" reason="系統預置目錄不可修改、停用或刪除。請先新增自己的目錄定義再測試。">修改</LockedActionButton>
+                    : <button type="button" className="asset-button" onClick={() => setEditor({ row })}>修改</button>
+              })()}</td></tr>)}</tbody></table></div>
         : <div className="ca-empty"><strong>沒有符合條件的目錄項目。</strong></div>}
       <p className="asset-note">共 {filtered.length} 筆</p>
     </section>
