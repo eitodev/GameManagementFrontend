@@ -1,13 +1,13 @@
-# Game Management Platform — Frontend Design Specification
+# 遊戲營運後台 — 前端設計規格
 
-本規格供前端 UI/UX 與實作 Agent 使用。它依據目前的 `FRONTEND_AGENT_BRIEF.zh-TW.md` 與後端路由整理。實作前必須檢查前端 Repository，並以執行中後端 `/openapi.json` 確認 Request／Response；不要以文件取代實際 API 契約。
+本文件記錄遊戲營運後台前端的產品定位、頁面規格、資產異動安全流程與 RBAC 前端規則，作為設計脈絡保存。現行展示模式（Showcase／Viewer 一鍵登入、系統預置資料保護、完整體驗操作範圍）以根目錄 `README.md` 為準；本文早期段落提及的 Demo Operator 權限、Catalog 唯讀與分階段實作計畫，已被後續完整體驗展示取代。API Request／Response 契約以執行中後端的 `/openapi.json` 為準，不要以文件取代實際 API 契約。
 
 ## 1. 產品定位與視覺方向
 
 - 使用者介面文字一律採用繁體中文（包含導覽、按鈕、標題、錯誤／空白狀態及輔助說明）；API 路徑、欄位、程式碼、Permission code 等技術識別名稱保留原文。
-- 產品名稱：**Game Operations Console**。
+- 產品名稱：**遊戲營運後台**。
 - 產品類型：遊戲營運後台（B2B operations console）。
-- 視覺方向：深色營運控制台，深藍灰底色、紫藍互動色，綠色代表成功、紅色代表危險、橘色代表警告。
+- 視覺方向：深色營運後台，深藍灰底色、紫藍互動色，綠色代表成功、紅色代表危險、橘色代表警告。
 - 以資料表、狀態標籤、卡片、側邊抽屜及確認 Modal 呈現資訊。保持專業、易讀、高資訊密度；不要做成遊戲客戶端或商城。
 - 固定側邊導覽、Topbar、主要內容區。玩家詳情使用獨立路由；Audit Log 次要詳情可用 Drawer。
 - Desktop 優先，需支援基本 Responsive Layout、鍵盤操作及足夠色彩對比。避免只用顏色傳達狀態。
@@ -30,7 +30,7 @@
 ## 3. 資訊架構與導覽
 
 ```text
-Game Operations Console
+遊戲營運後台
 ├── Overview
 ├── Players
 │   ├── Player List
@@ -70,7 +70,7 @@ Game Operations Console
 
 ### 4.2 Overview
 
-目的：訪客登入後快速理解控制台能做什麼，並導向玩家管理主流程。
+目的：訪客登入後快速理解後台能做什麼，並導向玩家管理主流程。
 
 可展示玩家總數、狀態數量、最近玩家、最近異動與快速搜尋。現有 API 沒有 Dashboard Analytics endpoint：
 
@@ -266,10 +266,6 @@ AI Agent／自然語言 CRUD、專用 Analytics API、活動／任務／公告�
 
 每階段先檢查 Repository、讀 OpenAPI、核對 Schema，再實作並回報新增／修改檔案、驗收結果及未解決問題。不要一次生成所有功能。
 
-## 12. 給實作 Agent 的起始指令
-
-> 請先檢查目前 Repository 和執行中的後端 `/openapi.json`，確認前端是否已存在、技術棧、API Request/Response Schema 及可用權限。依照 `FRONTEND_DESIGN_SPEC.md` 實作 Phase 1（專案初始化、Theme、Layout、Router），不要同時實作後續 Phase。保留既有程式與使用者變更，不猜測 API。完成後執行適用的 lint、typecheck、build，回報檔案變更、測試結果、API 規格差異及待辦，再等待進入 Phase 2。
-
-## 13. 設計參考
+## 12. 設計參考
 
 視覺可參考現代深色 SaaS Dashboard、遊戲營運工具與資料密集型管理介面。外部範例只作視覺靈感，不直接複製品牌、資產或版型；實際 UI 應符合上方現有 API、RBAC 與 Demo 限制。
