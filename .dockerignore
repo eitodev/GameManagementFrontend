@@ -1,0 +1,19 @@
+.git
+.github
+node_modules
+dist
+.vite
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+*.log
+npm-debug.log*
+# Keep local env files out of the build context entirely; the API base
+# URL is set explicitly in the Dockerfile instead.
+.env
+.env.*
+.DS_Store
+Thumbs.db
+Dockerfile
+.dockerignore
