@@ -18,6 +18,16 @@ import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
 import { movePlayerSearchHighlight } from './playerSearch'
 import { useModalScrollLock } from './modalScrollLock'
+import {
+  adminPartitionKey,
+  classifyAssetMutationError,
+  findPendingForAsset,
+  isPendingOperationExpired,
+  pendingOperationExpiry,
+  usePendingAssetOperations,
+  validateAbandonReason,
+} from './pendingAssetOperations'
+import type { PendingAssetOperation, PendingSaveResult } from './pendingAssetOperations'
 
 type Kind = 'inventory' | 'currency'
 type Action = 'grant' | 'remove' | 'adjust'
@@ -55,6 +65,85 @@ const actionLabels: Record<string, string> = {
 
 function number(value: number) {
   return value.toLocaleString('zh-TW')
+}
+
+function pendingActionLabel(operation: PendingAssetOperation) {
+  if (operation.kind === 'currency' && operation.action === 'remove') return '消耗'
+  return actionLabels[operation.action] ?? operation.action
+}
+
+function pendingAmountLabel(operation: PendingAssetOperation) {
+  if (operation.action === 'adjust') {
+    return `調整為 ${number(operation.targetQuantity)}（${operation.delta >= 0 ? '+' : ''}${number(operation.delta)}）`
+  }
+  return `${pendingActionLabel(operation)} ${number(operation.amount)}`
+}
+
+async function copyText(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    const textarea = document.createElement('textarea')
+    textarea.value = value
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    try {
+      return document.execCommand('copy')
+    } catch {
+      return false
+    } finally {
+      textarea.remove()
+    }
+  }
+}
+
+async function executePendingOperation(operation: PendingAssetOperation): Promise<Receipt> {
+  if (operation.kind === 'inventory') {
+    const result = await apiRequest<InventoryTransaction>(operation.endpoint, {
+      method: 'POST',
+      body: operation.body,
+    })
+    return {
+      id: result.id,
+      kind: operation.kind,
+      assetName: operation.assetName,
+      action: result.transaction_type,
+      before: result.balance_before,
+      after: result.balance_after,
+      delta: result.quantity_delta,
+      reason: result.reason,
+      at: result.created_at,
+      operationId: result.operation_id,
+    }
+  }
+  const result = await apiRequest<CurrencyTransaction>(operation.endpoint, {
+    method: 'POST',
+    body: operation.body,
+  })
+  return {
+    id: result.id,
+    kind: operation.kind,
+    assetName: operation.assetName,
+    action: result.transaction_type,
+    before: result.balance_before,
+    after: result.balance_after,
+    delta: result.amount_delta,
+    reason: result.reason,
+    at: result.created_at,
+    operationId: result.operation_id,
+  }
+}
+
+function pendingErrorMessage(error: unknown): string {
+  const status = error instanceof ApiError ? error.status : null
+  const classification = classifyAssetMutationError(status)
+  if (classification === 'auth') return '登入已失效，待確認操作已保留。請重新登入同一帳號後，再以相同 Operation ID 結案。'
+  if (classification === 'conflict') return `${errorMessage(error)} 此 Operation ID 已保留，請先查異動歷史或稽核紀錄，不要換新 ID 重送。`
+  if (classification === 'unknown') return '送出結果不明，待確認操作已保留。請使用同一個 Operation ID 重試，不要建立新操作。'
+  return errorMessage(error)
 }
 
 async function loadInventory(playerId: string, signal?: AbortSignal): Promise<AssetRow[]> {
@@ -142,8 +231,96 @@ async function loadHistory(playerId: string, canReadCurrencyHistory: boolean, si
   ].sort((a, b) => b.at.localeCompare(a.at))
 }
 
-export function PlayerAssets({ playerId, playerName }: { playerId: string; playerName: string }) {
-  const { hasPermission } = useAuth()
+function PendingOperationsPanel({ operations, warning, busyId, notice, onRetry, onCheckHistory, onViewHistory, onAbandon }: {
+  operations: PendingAssetOperation[]
+  warning: string
+  busyId: string
+  notice: string
+  onRetry: (operation: PendingAssetOperation) => Promise<void>
+  onCheckHistory: (operation: PendingAssetOperation) => Promise<void>
+  onViewHistory: () => void
+  onAbandon: (operation: PendingAssetOperation, reason: string) => Promise<string>
+}) {
+  const [abandoningId, setAbandoningId] = useState('')
+  const [abandonReason, setAbandonReason] = useState('')
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [copyNotice, setCopyNotice] = useState('')
+  const [abandonError, setAbandonError] = useState('')
+
+  if (!operations.length && !warning) return null
+
+  return <section className="pending-operations" aria-label="待確認資產操作">
+    <div className="pending-operations-heading">
+      <div><div className="eyebrow">安全結案</div><h3>待確認操作{operations.length ? `（${operations.length}）` : ''}</h3></div>
+      <span>同玩家同資產已鎖定</span>
+    </div>
+    <p>這些操作送出後結果不明。結案前不要用新 Operation ID 重送；請以相同 ID 重試，或先查異動歷史確認是否已成功。</p>
+    {warning && <p className="pending-operation-warning" role="alert">{warning}</p>}
+    {notice && <p className="pending-operation-notice" role="status">{notice}</p>}
+    {copyNotice && <p className="pending-operation-notice" role="status">{copyNotice}</p>}
+    <div className="pending-operation-list">
+      {operations.map((operation) => {
+        const busy = busyId === operation.operationId
+        const expired = isPendingOperationExpired(operation)
+        const abandoning = abandoningId === operation.operationId
+        return <article className="pending-operation-card" key={operation.operationId}>
+          <div className="pending-operation-main">
+            <strong>{operation.playerName}{operation.playerCode ? `（${operation.playerCode}）` : ''} · {operation.assetName}</strong>
+            <span>{operation.kind === 'inventory' ? '玩家背包' : '玩家貨幣'} · {operation.assetCode} · {pendingAmountLabel(operation)}</span>
+            <span>原因：{operation.reason}</span>
+            <span>送出時間：{new Date(operation.createdAt).toLocaleString('zh-TW', { timeZone: 'UTC' })} UTC · 已嘗試 {operation.attempts} 次</span>
+            <code>Operation ID：{operation.operationId}</code>
+            {expired && <span className="pending-operation-expired">已超過 7 天，需人工確認；不會自動解鎖。</span>}
+            {operation.lastErrorMessage && <span>上次結果：{operation.lastErrorMessage}</span>}
+          </div>
+          <div className="pending-operation-actions">
+            <button type="button" className="asset-primary" disabled={Boolean(busyId)} onClick={() => void onRetry(operation)}>
+              {busy ? '處理中…' : '以相同 ID 重試'}
+            </button>
+            <button type="button" className="asset-button" disabled={Boolean(busyId)} onClick={() => void onCheckHistory(operation)}>查歷史結案</button>
+            <button type="button" className="asset-button" onClick={onViewHistory}>查看異動歷史</button>
+            <button type="button" className="asset-button" onClick={async () => {
+              setCopyNotice(await copyText(operation.operationId) ? 'Operation ID 已複製。' : '複製失敗，請手動選取 Operation ID。')
+            }}>複製 ID</button>
+            <button type="button" className="asset-button pending-operation-abandon" disabled={Boolean(busyId)} onClick={() => {
+              setAbandoningId(abandoning ? '' : operation.operationId)
+              setAbandonReason('')
+              setAcknowledged(false)
+              setAbandonError('')
+            }}>{abandoning ? '取消放棄' : '放棄此操作'}</button>
+          </div>
+          {abandoning && <form className="pending-operation-abandon-form" onSubmit={async (event) => {
+            event.preventDefault()
+            const validation = validateAbandonReason(abandonReason)
+            if (validation) { setAbandonError(validation); return }
+            if (!acknowledged) { setAbandonError('請先勾選確認，理解放棄只會移除本機紀錄。'); return }
+            const result = await onAbandon(operation, abandonReason.trim())
+            if (result) setAbandonError(result)
+            else {
+              setAbandoningId('')
+              setAbandonReason('')
+              setAcknowledged(false)
+            }
+          }}>
+            <p role="alert">放棄只會移除此瀏覽器的待確認紀錄，不會回復資產，也不能證明後端未執行。若後端其實已成功，之後再建立新操作可能造成重複發放或扣除。</p>
+            <label>放棄原因<textarea required maxLength={500} value={abandonReason} onChange={(event) => setAbandonReason(event.target.value)} placeholder="例如：已查異動歷史與稽核，確認此 Operation ID 不存在" /></label>
+            <label className="pending-operation-check"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />我了解放棄後同資產將解鎖，且風險由操作者承擔。</label>
+            {abandonError && <p role="alert">{abandonError}</p>}
+            <div className="asset-dialog-actions">
+              <button type="button" className="asset-button" onClick={() => setAbandoningId('')}>返回</button>
+              <button type="submit" className="asset-primary" disabled={Boolean(busyId) || !abandonReason.trim() || !acknowledged}>確認放棄並解鎖</button>
+            </div>
+          </form>}
+        </article>
+      })}
+    </div>
+  </section>
+}
+
+export function PlayerAssets({ playerId, playerName, playerCode = '' }: { playerId: string; playerName: string; playerCode?: string }) {
+  const { admin, hasPermission } = useAuth()
+  const adminKey = adminPartitionKey(admin)
+  const pendingStore = usePendingAssetOperations(adminKey)
   const [kind, setKind] = useState<Kind>('inventory')
   const [showHistory, setShowHistory] = useState(false)
   const [inventory, setInventory] = useState<AssetRow[]>([])
@@ -155,6 +332,8 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
   const [pickingItem, setPickingItem] = useState(false)
   const [grantOnly, setGrantOnly] = useState(false)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const [pendingBusyId, setPendingBusyId] = useState('')
+  const [pendingNotice, setPendingNotice] = useState('')
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true)
@@ -188,9 +367,98 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
   const canMutate = kind === 'inventory'
     ? hasPermission('inventory:grant') || hasPermission('inventory:remove') || hasPermission('inventory:adjust')
     : hasPermission('player_currency:grant') || hasPermission('player_currency:consume') || hasPermission('player_currency:adjust')
+  const relevantPending = pendingStore.operations.filter((operation) => operation.playerId === playerId)
+  const otherPendingCount = pendingStore.operations.length - relevantPending.length
+
+  async function resolvePendingWithReceipt(operation: PendingAssetOperation, entry: Receipt, message: string) {
+    pendingStore.remove(operation.operationId)
+    setReceipt(entry)
+    setPendingNotice(message)
+    await load()
+  }
+
+  async function retryPending(operation: PendingAssetOperation) {
+    if (pendingBusyId) return
+    setPendingBusyId(operation.operationId)
+    setPendingNotice('')
+    const submitting: PendingAssetOperation = {
+      ...operation,
+      status: 'submitting',
+      attempts: operation.attempts + 1,
+      updatedAt: new Date().toISOString(),
+    }
+    const saved = pendingStore.save(submitting)
+    if (!saved.ok) {
+      setPendingNotice('無法保存待確認操作，已停止重試，避免失去冪等紀錄。')
+      setPendingBusyId('')
+      return
+    }
+    try {
+      const entry = await executePendingOperation(submitting)
+      await resolvePendingWithReceipt(submitting, entry, '待確認操作已以相同 Operation ID 結案。')
+    } catch (requestError) {
+      const status = requestError instanceof ApiError ? requestError.status : null
+      const classification = classifyAssetMutationError(status)
+      if (classification === 'rejected') {
+        pendingStore.remove(operation.operationId)
+        setPendingNotice(`後端已明確拒絕此操作，待確認紀錄已清除並解鎖：${errorMessage(requestError)}`)
+        await load()
+      } else {
+        pendingStore.save({
+          ...submitting,
+          status: 'unknown',
+          updatedAt: new Date().toISOString(),
+          lastErrorStatus: status,
+          lastErrorMessage: pendingErrorMessage(requestError),
+        })
+        setPendingNotice(pendingErrorMessage(requestError))
+      }
+    } finally {
+      setPendingBusyId('')
+    }
+  }
+
+  async function checkPendingHistory(operation: PendingAssetOperation) {
+    if (pendingBusyId) return
+    setPendingBusyId(operation.operationId)
+    setPendingNotice('')
+    try {
+      const entries = await loadHistory(playerId, hasPermission('currency_transaction:read'))
+      setHistory(entries)
+      const found = entries.find((entry) => entry.operationId === operation.operationId)
+      if (found) {
+        await resolvePendingWithReceipt(operation, found, '異動歷史已找到相同 Operation ID，待確認操作已結案。')
+      } else {
+        setPendingNotice('最近 50 筆背包／貨幣歷史未找到此 Operation ID；這不能證明後端未執行，請以相同 ID 重試或查稽核紀錄。')
+      }
+    } catch (requestError) {
+      setPendingNotice(`無法查異動歷史，待確認操作仍保留：${errorMessage(requestError)}`)
+    } finally {
+      setPendingBusyId('')
+    }
+  }
+
+  async function abandonPending(operation: PendingAssetOperation, reason: string): Promise<string> {
+    const result = pendingStore.abandon(operation.operationId, reason)
+    if (!result.ok) return result.error ?? '無法放棄此待確認操作。'
+    setPendingNotice('待確認紀錄已放棄並解鎖；此動作只移除本機紀錄，不會回復資產。')
+    await load()
+    return ''
+  }
 
   return <section className="asset-panel">
     <div className="asset-heading"><div><div className="eyebrow">玩家資產</div><h2>資產與異動紀錄</h2></div><span className="asset-tag">API 即時資料</span></div>
+    <PendingOperationsPanel
+      operations={relevantPending}
+      warning={pendingStore.warning}
+      busyId={pendingBusyId}
+      notice={pendingNotice}
+      onRetry={retryPending}
+      onCheckHistory={checkPendingHistory}
+      onViewHistory={() => { setShowHistory(true); setReceipt(null) }}
+      onAbandon={abandonPending}
+    />
+    {otherPendingCount > 0 && <p className="asset-note" role="status">另有 {otherPendingCount} 筆其他玩家的待確認操作，請前往該玩家詳情結案。</p>}
     <div className="asset-tabs" role="tablist" aria-label="資產分類">
       {(['inventory', 'currency', 'history'] as const).map((tab) => <button key={tab} type="button" role="tab" aria-selected={showHistory ? tab === 'history' : tab === kind}
         className={(showHistory ? tab === 'history' : tab === kind) ? 'asset-tab-active' : ''} onClick={() => { if (tab !== 'history') setKind(tab); setShowHistory(tab === 'history'); setReceipt(null) }}>
@@ -205,7 +473,7 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
     </div>}
     {loading ? <p className="asset-note">載入資產資料中…</p> : showHistory ? <div className="asset-history">
       {history.length ? history.map((entry) => <div className="asset-history-row" key={entry.id}>
-        <div><strong>{entry.assetName} · {actionLabels[entry.action] ?? entry.action}</strong><small>{entry.reason} · {new Date(entry.at).toLocaleString('zh-TW', { timeZone: 'UTC' })} UTC</small></div>
+        <div><strong>{entry.assetName} · {actionLabels[entry.action] ?? entry.action}</strong><small>{entry.reason} · {new Date(entry.at).toLocaleString('zh-TW', { timeZone: 'UTC' })} UTC</small><small>Operation ID：{entry.operationId}</small></div>
         <span>{number(entry.before)} → {number(entry.after)}</span>
       </div>) : <p className="asset-note">尚無資產異動紀錄。</p>}
     </div> : assets.length ? <div className="asset-table-wrap"><table className="asset-table">
@@ -214,16 +482,22 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
         const stacks = asset.maxStack > 0 ? Math.ceil(asset.quantity / asset.maxStack) : 0
         return <tr key={asset.id}><td><strong>{asset.name}</strong><small>{asset.code}{asset.isActive ? '' : ' · 已停用'}</small></td><td>{number(asset.quantity)}</td>
           {kind === 'inventory' && <td><details><summary>{number(stacks)} 組 · 每組上限 {number(asset.maxStack)}</summary>{stacks > 0 && <span>滿組 {number(Math.floor(asset.quantity / asset.maxStack))} 組{asset.quantity % asset.maxStack > 0 ? `，另有 ${number(asset.quantity % asset.maxStack)}` : ''}</span>}</details></td>}
-          <td>{canMutate && asset.isActive
-            ? <button type="button" className="asset-button" onClick={() => { setReceipt(null); setGrantOnly(false); setEditing(asset) }}>異動</button>
-            : <LockedActionButton className="asset-button" reason={!asset.isActive ? '此資產定義已停用，無法執行異動。' : permissionReason(kind === 'inventory' ? 'inventory:grant / inventory:remove / inventory:adjust' : 'player_currency:grant / player_currency:consume / player_currency:adjust', '異動玩家資產')}>異動</LockedActionButton>}</td></tr>
+          <td>{(() => {
+            const pending = findPendingForAsset(relevantPending, playerId, kind, asset.id)
+            if (pending) {
+              return <LockedActionButton className="asset-button" reason={`此資產有一筆結果不明的${pendingActionLabel(pending)}操作（Operation ID：${pending.operationId}），請先完成上方待確認操作結案。`}>異動</LockedActionButton>
+            }
+            return canMutate && asset.isActive
+              ? <button type="button" className="asset-button" onClick={() => { setReceipt(null); setGrantOnly(false); setEditing(asset) }}>異動</button>
+              : <LockedActionButton className="asset-button" reason={!asset.isActive ? '此資產定義已停用，無法執行異動。' : permissionReason(kind === 'inventory' ? 'inventory:grant / inventory:remove / inventory:adjust' : 'player_currency:grant / player_currency:consume / player_currency:adjust', '異動玩家資產')}>異動</LockedActionButton>
+          })()}</td></tr>
       })}</tbody>
     </table></div> : <p className="asset-note">{kind === 'inventory' ? '尚未持有任何物品。' : '目前沒有貨幣餘額。'}</p>}
     {receipt && <div className="asset-receipt" role="status"><strong>資產異動完成 · {actionLabels[receipt.action] ?? receipt.action}</strong>
       <span>{receipt.assetName}　{number(receipt.before)} → {number(receipt.after)}</span>
       <span>原因：{receipt.reason}</span>
       <span>Operation ID：{receipt.operationId}</span></div>}
-    {pickingItem && <ItemPicker inventory={inventory} onClose={() => setPickingItem(false)} onSelect={(asset) => {
+    {pickingItem && <ItemPicker inventory={inventory} pendingOperations={relevantPending} onClose={() => setPickingItem(false)} onSelect={(asset) => {
       setPickingItem(false)
       setReceipt(null)
       setGrantOnly(true)
@@ -235,6 +509,7 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
       asset={editing}
       playerId={playerId}
       playerName={playerName}
+      playerCode={playerCode}
       onClose={() => setEditing(null)}
       onConfirm={async (entry) => {
         setReceipt(entry)
@@ -245,22 +520,19 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
   </section>
 }
 
-type PendingOperation = {
-  endpoint: string
-  body: Record<string, unknown>
-  operationId: string
-}
-
-function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, grantOnly }: {
+function AssetDialog({ kind, asset, playerId, playerName, playerCode, onClose, onConfirm, grantOnly }: {
   grantOnly: boolean
   kind: Kind
   asset: AssetRow
   playerId: string
   playerName: string
+  playerCode: string
   onClose: () => void
   onConfirm: (entry: Receipt) => Promise<void>
 }) {
-  const { hasPermission } = useAuth()
+  const { admin, hasPermission } = useAuth()
+  const adminKey = adminPartitionKey(admin)
+  const pendingStore = usePendingAssetOperations(adminKey)
   const dialog = useRef<HTMLDialogElement>(null)
   useModalScrollLock()
   const availableActions = useMemo<Action[]>(() => {
@@ -283,8 +555,9 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, gr
   const [confirming, setConfirming] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [pending, setPending] = useState<PendingOperation | null>(null)
+  const [pending, setPending] = useState<PendingAssetOperation | null>(null)
   const [pendingLocked, setPendingLocked] = useState(false)
+  const [storageWarning, setStorageWarning] = useState('')
 
   const value = Number(amount)
   const after = action === 'grant' ? asset.quantity + value : action === 'remove' ? asset.quantity - value : value
@@ -301,79 +574,105 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, gr
     return () => element?.close()
   }, [])
 
-  function buildPending(): PendingOperation {
+  function buildPending(): PendingAssetOperation {
     const operationId = crypto.randomUUID()
     const trimmedReason = reason.trim()
-    if (kind === 'inventory') {
-      const endpointAction = action
-      const body = action === 'adjust'
-        ? { operation_id: operationId, quantity_delta: value - asset.quantity, reason: trimmedReason }
+    const now = new Date().toISOString()
+    const delta = after - asset.quantity
+    const endpointAction = kind === 'currency' && action === 'remove' ? 'consume' : action
+    const endpoint = kind === 'inventory'
+      ? `/players/${playerId}/inventory/items/${asset.id}/${endpointAction}`
+      : `/players/${playerId}/currencies/${asset.id}/${endpointAction}`
+    const body: Record<string, string | number> = kind === 'inventory'
+      ? action === 'adjust'
+        ? { operation_id: operationId, quantity_delta: delta, reason: trimmedReason }
         : { operation_id: operationId, quantity: value, reason: trimmedReason }
-      return {
-        operationId,
-        endpoint: `/players/${playerId}/inventory/items/${asset.id}/${endpointAction}`,
-        body,
-      }
-    }
-    const endpointAction = action === 'remove' ? 'consume' : action
-    const body = action === 'adjust'
-      ? { operation_id: operationId, amount_delta: value - asset.quantity, reason: trimmedReason }
-      : { operation_id: operationId, amount: value, reason: trimmedReason }
+      : action === 'adjust'
+        ? { operation_id: operationId, amount_delta: delta, reason: trimmedReason }
+        : { operation_id: operationId, amount: value, reason: trimmedReason }
     return {
+      schemaVersion: 1,
       operationId,
-      endpoint: `/players/${playerId}/currencies/${asset.id}/${endpointAction}`,
+      adminKey,
+      adminId: admin?.id ?? '',
+      adminUsername: admin?.username ?? '',
+      playerId,
+      playerName,
+      playerCode,
+      kind,
+      assetId: asset.id,
+      assetName: asset.name,
+      assetCode: asset.code,
+      action,
+      amount: value,
+      delta,
+      beforeQuantity: asset.quantity,
+      targetQuantity: after,
+      reason: trimmedReason,
+      endpoint,
       body,
+      createdAt: now,
+      updatedAt: now,
+      expiresAt: pendingOperationExpiry(now),
+      status: 'submitting',
+      attempts: 0,
+      lastErrorStatus: null,
+      lastErrorMessage: '',
     }
   }
 
-  async function submit(operation: PendingOperation) {
+  async function submit(existing?: PendingAssetOperation) {
+    if (submitting) return
+    if (!admin || !adminKey) {
+      setError('登入狀態不存在，無法安全保存待確認操作；請重新登入後再操作。')
+      return
+    }
+    const operation: PendingAssetOperation = {
+      ...(existing ?? buildPending()),
+      status: 'submitting',
+      attempts: (existing?.attempts ?? 0) + 1,
+      updatedAt: new Date().toISOString(),
+    }
+    const saved: PendingSaveResult = pendingStore.save(operation)
+    setStorageWarning(saved.warning)
+    if (!saved.ok) {
+      setPending(saved.conflict ?? operation)
+      setPendingLocked(true)
+      setError(saved.conflict
+        ? `此資產已有待確認操作（Operation ID：${saved.conflict.operationId}），請先結案，不要建立新操作。`
+        : '無法保存待確認操作，已停止送出，避免失去冪等紀錄。')
+      return
+    }
+    setPending(operation)
     setSubmitting(true)
     setError('')
     try {
-      if (kind === 'inventory') {
-        const result = await apiRequest<InventoryTransaction>(operation.endpoint, {
-          method: 'POST',
-          body: operation.body,
-        })
-        await onConfirm({
-          id: result.id,
-          kind,
-          assetName: asset.name,
-          action: result.transaction_type,
-          before: result.balance_before,
-          after: result.balance_after,
-          delta: result.quantity_delta,
-          reason: result.reason,
-          at: result.created_at,
-          operationId: result.operation_id,
-        })
-      } else {
-        const result = await apiRequest<CurrencyTransaction>(operation.endpoint, {
-          method: 'POST',
-          body: operation.body,
-        })
-        await onConfirm({
-          id: result.id,
-          kind,
-          assetName: asset.name,
-          action: result.transaction_type,
-          before: result.balance_before,
-          after: result.balance_after,
-          delta: result.amount_delta,
-          reason: result.reason,
-          at: result.created_at,
-          operationId: result.operation_id,
-        })
-      }
+      const entry = await executePendingOperation(operation)
+      pendingStore.remove(operation.operationId)
+      setPending(null)
+      setPendingLocked(false)
+      await onConfirm(entry)
     } catch (requestError) {
-      setPending(operation)
-      if (requestError instanceof ApiError && (requestError.status === 0 || requestError.status >= 500 || requestError.status === 409)) setPendingLocked(true)
-      if (requestError instanceof ApiError && (requestError.status === 0 || requestError.status >= 500)) {
-        setError('送出結果不明。請使用同一個 Operation ID 重試，不要建立新操作。')
-      } else if (requestError instanceof ApiError && requestError.status === 409) {
-        setError(`${errorMessage(requestError)} 此 Operation ID 已保留，請勿換新 ID 重送。`)
+      const status = requestError instanceof ApiError ? requestError.status : null
+      const classification = classifyAssetMutationError(status)
+      if (classification === 'rejected') {
+        pendingStore.remove(operation.operationId)
+        setPending(null)
+        setPendingLocked(false)
+        setError(`後端已明確拒絕此操作，待確認紀錄已清除；修正後將使用新的 Operation ID。${errorMessage(requestError)}`)
       } else {
-        setError(errorMessage(requestError))
+        const retained: PendingAssetOperation = {
+          ...operation,
+          status: 'unknown',
+          updatedAt: new Date().toISOString(),
+          lastErrorStatus: status,
+          lastErrorMessage: pendingErrorMessage(requestError),
+        }
+        const retainedSave = pendingStore.save(retained)
+        setStorageWarning(retainedSave.warning)
+        setPending(retained)
+        setPendingLocked(true)
+        setError(pendingErrorMessage(requestError))
       }
       setSubmitting(false)
     }
@@ -389,10 +688,11 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, gr
       <div className="asset-preview-balance"><span>異動前後</span><strong>{number(asset.quantity)} → {number(after)}</strong></div>
       <p>操作：{actionLabel}<br />原因：{reason.trim()}</p>
       {pending && <p className="asset-note">Operation ID：{pending.operationId}</p>}
+      {(storageWarning || pendingStore.warning) && <p className="pending-operation-warning" role="alert">{storageWarning || pendingStore.warning}</p>}
       {error && <p role="alert">{error}</p>}
       <div className="asset-dialog-actions">
         {!pendingLocked && <button type="button" className="asset-button" disabled={submitting} onClick={() => { setConfirming(false); setError('') }}>返回修改</button>}
-        <button type="button" className="asset-primary" disabled={submitting} onClick={() => void submit(pending ?? buildPending())}>
+        <button type="button" className="asset-primary" disabled={submitting} onClick={() => void submit(pending ?? undefined)}>
           {submitting ? '送出中…' : pending ? '以相同 Operation ID 重試' : '確認異動'}
         </button>
       </div>
@@ -416,11 +716,13 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, gr
       <div className="asset-dialog-actions"><button type="button" className="asset-button" onClick={onClose}>取消</button>
         <button type="submit" className="asset-primary" disabled={!valid}>下一步</button></div>
     </form>}
-    {confirming && <button type="button" className="asset-cancel" disabled={submitting} onClick={onClose}>取消操作</button>}
+    {confirming && <button type="button" className="asset-cancel" disabled={submitting} onClick={onClose}>{pendingLocked ? '關閉並稍後結案' : '取消操作'}</button>}
   </dialog>
 }
 
 export function AssetLookup({ kind }: { kind: Kind }) {
+  const { admin } = useAuth()
+  const pendingStore = usePendingAssetOperations(adminPartitionKey(admin))
   const [query, setQuery] = useState('')
   const [players, setPlayers] = useState<Player[]>([])
   const [totalPlayers, setTotalPlayers] = useState(0)
@@ -516,6 +818,22 @@ export function AssetLookup({ kind }: { kind: Kind }) {
 
   return <div className="asset-lookup">
     <div className="asset-heading"><div><div className="eyebrow">資產管理</div><h1>{kind === 'inventory' ? '玩家背包查詢' : '玩家貨幣查詢'}</h1></div><span className="asset-tag">API 即時資料</span></div>
+    {pendingStore.operations.length > 0 && <section className="pending-operations" aria-label="待確認資產操作摘要">
+      <div className="pending-operations-heading"><div><div className="eyebrow">安全結案</div><h3>待確認操作（{pendingStore.operations.length}）</h3></div><span>需結案後解鎖</span></div>
+      {pendingStore.warning && <p className="pending-operation-warning" role="alert">{pendingStore.warning}</p>}
+      <div className="pending-operation-list">
+        {pendingStore.operations.map((operation) => <article className="pending-operation-card" key={operation.operationId}>
+          <div className="pending-operation-main">
+            <strong>{operation.playerName}{operation.playerCode ? `（${operation.playerCode}）` : ''} · {operation.assetName}</strong>
+            <span>{pendingAmountLabel(operation)} · 原因：{operation.reason}</span>
+            <code>Operation ID：{operation.operationId}</code>
+          </div>
+          <div className="pending-operation-actions">
+            <Link className="asset-primary asset-link" to={`/players/${operation.playerId}`}>前往結案</Link>
+          </div>
+        </article>)}
+      </div>
+    </section>}
     <section className="asset-panel"><h2>選擇玩家</h2>
       <label htmlFor={`${listboxId}-input`}>搜尋玩家</label>
       <input
@@ -586,8 +904,8 @@ export function AssetLookup({ kind }: { kind: Kind }) {
   </div>
 }
 
-function ItemPicker({ inventory, onClose, onSelect }: {
-  inventory: AssetRow[]; onClose: () => void; onSelect: (asset: AssetRow) => void
+function ItemPicker({ inventory, pendingOperations, onClose, onSelect }: {
+  inventory: AssetRow[]; pendingOperations: PendingAssetOperation[]; onClose: () => void; onSelect: (asset: AssetRow) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useModalScrollLock()
@@ -621,10 +939,13 @@ function ItemPicker({ inventory, onClose, onSelect }: {
       <button className="asset-button" type="button" onClick={() => setAttempt((value) => value + 1)}>重新載入</button></div> :
       matching.length ? <ul className="item-picker-list">{matching.map((item) => {
         const quantity = inventory.find((row) => row.id === item.id)?.quantity ?? 0
+        const pending = pendingOperations.find((operation) => operation.kind === 'inventory' && operation.assetId === item.id)
         return <li key={item.id}><div><strong>{item.name}</strong><small>{item.code} · 目前持有 {number(quantity)}</small></div>
-          <button type="button" className="asset-button" onClick={() => onSelect({
-            id: item.id, code: item.code, name: item.name, quantity, maxStack: item.max_stack, isActive: item.is_active,
-          })}>選擇</button></li>
+          {pending
+            ? <LockedActionButton className="asset-button" reason={`此道具有一筆結果不明的操作（Operation ID：${pending.operationId}），請先完成待確認操作結案。`}>選擇</LockedActionButton>
+            : <button type="button" className="asset-button" onClick={() => onSelect({
+              id: item.id, code: item.code, name: item.name, quantity, maxStack: item.max_stack, isActive: item.is_active,
+            })}>選擇</button>}</li>
       })}</ul> : <p>沒有符合條件的啟用道具。</p>}
     <div className="asset-dialog-actions"><button className="asset-button" type="button" onClick={onClose}>取消</button></div>
   </dialog>
