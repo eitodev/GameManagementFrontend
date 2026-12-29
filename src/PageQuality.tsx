@@ -15,7 +15,7 @@ export class PageErrorBoundary extends Component<{ children: ReactNode }, { fail
 
 export function NotFoundPage() {
   return <div className="quality-fallback"><div className="eyebrow">頁面不存在</div><h1>找不到此頁面</h1>
-    <p>請從控制台導覽選擇其他頁面。</p><Link className="asset-primary" to="/overview">返回營運總覽</Link></div>
+    <p>請從後台導覽選擇其他頁面。</p><Link className="asset-primary" to="/overview">返回營運總覽</Link></div>
 }
 
 const helpSteps = [
