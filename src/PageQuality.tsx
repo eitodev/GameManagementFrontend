@@ -1,4 +1,7 @@
-import { Component, useEffect, useRef } from 'react'
+import { Component, useEffect, useRef, useState } from 'react'
+import { Lock } from 'lucide-react'
+import { useAuth } from './auth'
+import { guideStepLockedReason, resolveGuideSteps } from './guideSteps'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useModalScrollLock } from './modalScrollLock'
@@ -18,14 +21,10 @@ export function NotFoundPage() {
     <p>請從後台導覽選擇其他頁面。</p><Link className="asset-primary" to="/overview">返回營運總覽</Link></div>
 }
 
-const helpSteps = [
-  { title: '建立玩家並操作資產', description: '新增玩家，進入詳情發放貨幣或道具，再查看交易歷史。' },
-  { title: '建立目錄定義', description: '新增道具或貨幣，修改、停用或刪除自己建立的定義。' },
-  { title: '驗證 RBAC', description: '建立自訂角色與管理員、指派 Permission，再用新帳號登入確認權限。' },
-  { title: '追蹤稽核紀錄', description: '回到稽核頁，查看剛才操作的異動前後內容。' },
-]
-
 export function HelpDialog({ onClose, onGoPlayers }: { onClose: () => void; onGoPlayers: () => void }) {
+  const { hasPermission } = useAuth()
+  const helpSteps = resolveGuideSteps(hasPermission)
+  const [lockedReason, setLockedReason] = useState('')
   const ref = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   useModalScrollLock()
@@ -47,17 +46,24 @@ export function HelpDialog({ onClose, onGoPlayers }: { onClose: () => void; onGo
       <div>
         <div className="eyebrow">操作導覽</div>
         <h2 id="help-title">建議體驗流程</h2>
-        <p id="help-description">照這四步操作，就能看見資產異動、目錄維護、RBAC 與稽核如何串在一起。</p>
+        <p id="help-description">{helpSteps.every((step) => step.accessible) ? '照這四步操作，就能看見資產異動、目錄維護、RBAC 與稽核如何串在一起。' : '目前帳號權限較低，鎖定的步驟點了會說明缺少哪個 Permission；改用 Showcase 登入可完整操作四步。'}</p>
       </div>
       <button ref={closeButtonRef} className="icon-button quality-help-close" type="button" aria-label="關閉使用說明" title="關閉" onClick={onClose}>×</button>
     </div>
     <div className="quality-help-body">
       <ol className="quality-help-steps">
-        {helpSteps.map((step, index) => <li key={step.title}>
+        {helpSteps.map((step, index) => <li key={step.title} className={step.accessible ? undefined : 'quality-help-step-locked'}>
           <span className="quality-help-step-number" aria-hidden="true">{index + 1}</span>
-          <div><strong>{step.title}</strong><p>{step.description}</p></div>
+          <div>
+            <strong>{step.title}</strong>
+            <p>{step.description}</p>
+            {!step.accessible && <button type="button" className="quality-help-locked-button" aria-disabled="true" title={guideStepLockedReason(step)} onClick={() => setLockedReason(guideStepLockedReason(step))}>
+              <Lock size={13} aria-hidden="true" /> 缺少 {step.permission}
+            </button>}
+          </div>
         </li>)}
       </ol>
+      {lockedReason && <p className="quality-help-locked-reason" role="alert">{lockedReason}</p>}
       <div className="quality-help-notes">
         <section aria-labelledby="help-account-title">
           <h3 id="help-account-title">Showcase／Viewer</h3>
@@ -72,7 +78,9 @@ export function HelpDialog({ onClose, onGoPlayers }: { onClose: () => void; onGo
     </div>
     <div className="quality-help-footer">
       <button className="asset-button" type="button" onClick={onClose}>關閉</button>
-      <button className="asset-primary" type="button" onClick={onGoPlayers}>前往玩家管理</button>
+      {hasPermission('player:read')
+          ? <button className="asset-primary" type="button" onClick={onGoPlayers}>前往玩家管理</button>
+          : <button className="asset-primary quality-help-locked-button" type="button" aria-disabled="true" title={guideStepLockedReason(helpSteps[0])} onClick={() => setLockedReason(guideStepLockedReason(helpSteps[0]))}><Lock size={13} aria-hidden="true" /> 前往玩家管理</button>}
     </div>
   </dialog>
 }

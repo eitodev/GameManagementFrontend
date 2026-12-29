@@ -262,3 +262,7 @@ h1 { margin: 8px 0 6px; color: #edf0f7; font: 600 27px/1.2 var(--display); lette
 }
 
 .activity-list{display:flex;flex-direction:column;gap:10px}.activity-row{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid var(--line-soft);padding:9px 0}.activity-row strong{color:#dce1eb;font-size:13px}.activity-row span{color:#8490a5;font-size:12px;text-align:right}
+.quality-help-step-locked { opacity: .78; }
+.quality-help-locked-button { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0; border: 0; background: none; color: #b8a8ff; font: inherit; font-size: 12px; cursor: not-allowed; opacity: .75; }
+.quality-help-locked-button:hover { opacity: 1; }
+.quality-help-locked-reason { margin: 12px 0 0; border: 1px solid #74434a; border-radius: 9px; background: #2b1b22; color: #ffd8d8; padding: 11px 13px; font-size: 13px; line-height: 1.6; }

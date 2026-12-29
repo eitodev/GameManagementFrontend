@@ -72,3 +72,5 @@
 .locked-action:hover { opacity: .72; }
 .unavailable-toast { position: fixed; right: 22px; bottom: 22px; z-index: 1000; max-width: min(430px, calc(100vw - 32px)); border: 1px solid #74434a; border-radius: 10px; background: #2b1b22; color: #ffd8d8; padding: 13px 15px; box-shadow: 0 16px 45px rgba(0,0,0,.42); font-size: 14px; line-height: 1.55; }
 .unavailable-toast strong { display: block; margin-bottom: 3px; }
+.guide-step-locked { opacity: .78; }
+.guide-step .guide-step-link { align-self: flex-start; margin-top: auto; padding: 10px 0 0; border: 0; background: none; color: #b8a8ff; font: inherit; font-size: 13px; text-align: left; }
