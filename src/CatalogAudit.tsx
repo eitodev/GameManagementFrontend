@@ -11,6 +11,7 @@ import './catalog-audit.css'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
 import { useModalScrollLock } from './modalScrollLock'
+import { auditTargetTitle, formatAuditTarget } from './auditTarget'
 
 export function CatalogPage() {
   const { hasPermission } = useAuth()
@@ -132,7 +133,29 @@ export function AuditPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<AuditLog | null>(null)
+  const [copyNotice, setCopyNotice] = useState('')
   const dateError = Boolean(from && until && from > until)
+
+  async function copyResourceId(resourceId: string) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(resourceId)
+      } else {
+        const textarea = document.createElement('textarea')
+        textarea.value = resourceId
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        const copied = document.execCommand('copy')
+        textarea.remove()
+        if (!copied) throw new Error('copy failed')
+      }
+      setCopyNotice('已複製完整識別碼')
+    } catch {
+      setCopyNotice('複製失敗，請手動選取識別碼')
+    }
+  }
 
   useEffect(() => {
     if (dateError) {
@@ -179,8 +202,8 @@ export function AuditPage() {
       <h2>查詢條件</h2>
       <div className="ca-filters">
         <label>操作類型<input value={action} onChange={(event) => { setAction(event.target.value); setPage(1) }} placeholder="例如 player.ban" /></label>
-        <label>資源類型<input value={resource} onChange={(event) => { setResource(event.target.value); setPage(1) }} placeholder="例如 player" /></label>
-        <label>資源識別碼<input value={resourceId} onChange={(event) => { setResourceId(event.target.value); setPage(1) }} placeholder="UUID" /></label>
+        <label>對象類型<input value={resource} onChange={(event) => { setResource(event.target.value); setPage(1) }} placeholder="例如 player（玩家）" /></label>
+        <label>對象識別碼<input value={resourceId} onChange={(event) => { setResourceId(event.target.value); setPage(1) }} placeholder="UUID" /></label>
         <label>結果<select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1) }}><option value="">全部</option><option value="success">成功</option><option value="failure">失敗</option></select></label>
         <label>起日（UTC）<DateFilterInput value={from} max={until} onCommit={(value) => { setFrom(value); setPage(1) }} /></label>
         <label>迄日（UTC）<DateFilterInput value={until} min={from} onCommit={(value) => { setUntil(value); setPage(1) }} /></label>
@@ -192,10 +215,10 @@ export function AuditPage() {
       <div className="ca-heading"><h2>稽核紀錄列表</h2><span className="asset-note">{loading ? '載入中…' : `共 ${result?.total ?? 0} 筆`}</span></div>
       {error ? <div className="ca-empty" role="alert"><strong>無法載入稽核紀錄</strong><span>{error}</span></div>
         : loading && !result ? <div className="ca-empty"><strong>載入稽核紀錄中…</strong></div>
-        : result?.items.length ? <div className="ca-table-wrap"><table className="ca-table"><thead><tr><th>時間</th><th>操作</th><th>資源</th><th>結果</th><th>詳情</th></tr></thead>
+        : result?.items.length ? <div className="ca-table-wrap"><table className="ca-table"><thead><tr><th>時間</th><th>操作</th><th>操作對象</th><th>結果</th><th>詳情</th></tr></thead>
           <tbody>{result.items.map((row) => <tr key={row.id}>
-            <td>{displayDate(row.created_at)}</td><td>{row.action}</td><td>{row.resource_type}<small>{row.resource_id ?? '—'}</small></td><td>{row.status === 'success' ? '成功' : '失敗'}</td>
-            <td><button type="button" className="asset-button" onClick={() => setSelected(row)}>查看</button></td></tr>)}</tbody></table></div>
+            <td>{displayDate(row.created_at)}</td><td>{row.action}</td><td><span className="ca-target" title={auditTargetTitle(row)}>{formatAuditTarget(row)}</span></td><td>{row.status === 'success' ? '成功' : '失敗'}</td>
+            <td><button type="button" className="asset-button" onClick={() => { setSelected(row); setCopyNotice('') }}>查看</button></td></tr>)}</tbody></table></div>
         : <div className="ca-empty"><ClipboardList size={25} /><strong>目前沒有符合條件的紀錄</strong><span>請調整查詢條件。</span></div>}
       <div className="player-pagination"><span>第 {page} / {pages} 頁</span><div>
         <button type="button" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)} aria-label="上一頁">‹</button>
@@ -206,7 +229,9 @@ export function AuditPage() {
         <div><dt>操作</dt><dd>{selected.action}</dd></div>
         <div><dt>時間</dt><dd>{displayDate(selected.created_at)}</dd></div>
         <div><dt>操作者</dt><dd>{selected.actor_id ?? selected.actor_type}</dd></div>
-        <div><dt>資源</dt><dd>{selected.resource_type} · {selected.resource_id ?? '—'}</dd></div>
+        <div><dt>操作對象</dt><dd><span className="ca-target-full" title={auditTargetTitle(selected)}>{formatAuditTarget(selected, { full: true })}</span>
+          {selected.resource_id && <span className="ca-copy-row"><button type="button" className="asset-button" onClick={() => void copyResourceId(selected.resource_id!)}>複製識別碼</button>
+            {copyNotice && <span role="status">{copyNotice}</span>}</span>}</dd></div>
         <div><dt>結果</dt><dd>{selected.status === 'success' ? '成功' : '失敗'}</dd></div>
         <div><dt>Request ID</dt><dd>{selected.request_id}</dd></div>
         {selected.error_message && <div><dt>錯誤</dt><dd>{selected.error_message}</dd></div>}
