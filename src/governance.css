@@ -63,10 +63,10 @@
 .gov-empty { display: flex; min-height: 150px; align-items: center; justify-content: center; flex-direction: column; gap: 9px; color: #9da9bd; font-size: 13px; text-align: center; }
 .gov-empty strong { color: #d9e0ee; font-size: 16px; }
 .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
-.guide-step { border: 1px solid #30384a; border-radius: 10px; background: #111722; padding: 14px; color: #c5cddd; }
+.guide-step { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; border: 1px solid #30384a; border-radius: 10px; background: #111722; padding: 14px; color: #c5cddd; }
 .guide-step strong, .guide-step span { display: block; }
 .guide-step span { color: #98a4b8; font-size: 13px; line-height: 1.55; margin-top: 6px; }
-.guide-step a { color: #b8a8ff; display: inline-block; margin-top: 10px; font-size: 13px; }
+.guide-step a { color: #b8a8ff; align-self: flex-start; margin-top: auto; padding-top: 10px; font-size: 13px; }
 @media (max-width: 620px) { .gov-panel { padding: 13px; } .gov-dialog-header { padding: 15px 17px 12px; } .gov-dialog-body { padding: 15px 17px 18px; } .gov-dialog-footer { padding: 12px 17px 15px; } }
 .locked-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; opacity: .52; filter: saturate(.55); cursor: not-allowed !important; }
 .locked-action:hover { opacity: .72; }

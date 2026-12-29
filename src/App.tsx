@@ -299,10 +299,10 @@ function OverviewShell() {
         <h2 style={{ margin: '6px 0' }}>建議這樣看這個作品</h2>
         <p className="asset-note">這是共用合成資料環境。系統預置資料受後端保護；你建立的玩家、目錄、管理員與角色可完整 CRUD，並會在定期重置時清除。</p>
         <div className="guide-grid">
-          <div className="guide-step"><strong>1. 建立玩家並操作資產</strong><span>新增玩家，進入詳情發放貨幣或道具，再查看交易歷史。</span><NavLink to="/players">前往玩家管理</NavLink></div>
-          <div className="guide-step"><strong>2. 建立目錄定義</strong><span>新增道具或貨幣，修改、停用或刪除自己建立的定義；系統預置目錄會顯示系統預置徽章。</span><NavLink to="/catalog">前往遊戲目錄</NavLink></div>
-          <div className="guide-step"><strong>3. 驗證 RBAC</strong><span>建立自訂角色與管理員，指派 Permission，再用新帳號登入確認權限即時生效。</span><NavLink to="/roles">前往角色管理</NavLink></div>
-          <div className="guide-step"><strong>4. 追蹤稽核紀錄</strong><span>回到稽核頁，找到剛才的資產、玩家或權限異動與異動前後內容。</span><NavLink to="/audit-logs">查看稽核紀錄</NavLink></div>
+          <div className="guide-step"><strong>1. 建立玩家並操作資產</strong><span>新增玩家，進入詳情發放貨幣或道具，再查看交易歷史。</span><NavLink to="/players">前往玩家管理 →</NavLink></div>
+          <div className="guide-step"><strong>2. 建立目錄定義</strong><span>新增道具或貨幣，修改、停用或刪除自己建立的定義；系統預置目錄會顯示系統預置徽章。</span><NavLink to="/catalog">前往遊戲目錄 →</NavLink></div>
+          <div className="guide-step"><strong>3. 驗證 RBAC</strong><span>建立自訂角色與管理員，指派 Permission，再用新帳號登入確認權限即時生效。</span><NavLink to="/roles">前往角色管理 →</NavLink></div>
+          <div className="guide-step"><strong>4. 追蹤稽核紀錄</strong><span>回到稽核頁，找到剛才的資產、玩家或權限異動與異動前後內容。</span><NavLink to="/audit-logs">查看稽核紀錄 →</NavLink></div>
         </div>
       </section>
 
