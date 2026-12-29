@@ -210,7 +210,7 @@ function AppShell() {
           </Routes>
         </section>
       </main>
-      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} onGoPlayers={() => { setHelpOpen(false); navigate('/players') }} />}
       {unavailableReason && <div className="unavailable-toast" role="alert"><strong>無法執行此操作</strong>{unavailableReason}</div>}
     </div>
   )
