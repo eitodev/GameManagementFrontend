@@ -16,6 +16,7 @@ import { useAuth } from './auth'
 import './assets-preview.css'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
+import { movePlayerSearchHighlight } from './playerSearch'
 
 type Kind = 'inventory' | 'currency'
 type Action = 'grant' | 'remove' | 'adjust'
@@ -420,11 +421,20 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, gr
 export function AssetLookup({ kind }: { kind: Kind }) {
   const [query, setQuery] = useState('')
   const [players, setPlayers] = useState<Player[]>([])
+  const [totalPlayers, setTotalPlayers] = useState(0)
   const [selected, setSelected] = useState('')
+  const [highlighted, setHighlighted] = useState(-1)
   const [assets, setAssets] = useState<AssetRow[]>([])
   const [loadingPlayers, setLoadingPlayers] = useState(false)
   const [loadingAssets, setLoadingAssets] = useState(false)
   const [error, setError] = useState('')
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const listboxId = `player-search-results-${kind}`
+  const statusLabels: Record<Player['status'], string> = {
+    active: '正常',
+    suspended: '暫停',
+    banned: '停權',
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -438,10 +448,16 @@ export function AssetLookup({ kind }: { kind: Kind }) {
         sort_by: 'created_at',
         sort_order: 'desc',
       }), { signal: controller.signal })
-        .then((result) => setPlayers(result.items))
+        .then((result) => {
+          setPlayers(result.items)
+          setTotalPlayers(result.total)
+          setHighlighted(result.items.length ? 0 : -1)
+        })
         .catch((requestError: unknown) => {
           if (requestError instanceof DOMException && requestError.name === 'AbortError') return
           setPlayers([])
+          setTotalPlayers(0)
+          setHighlighted(-1)
           setError(errorMessage(requestError))
         })
         .finally(() => {
@@ -455,6 +471,11 @@ export function AssetLookup({ kind }: { kind: Kind }) {
   }, [query])
 
   const player = players.find((entry) => entry.id === selected)
+
+  useEffect(() => {
+    if (highlighted < 0) return
+    document.getElementById(`${listboxId}-option-${highlighted}`)?.scrollIntoView({ block: 'nearest' })
+  }, [highlighted, listboxId])
 
   useEffect(() => {
     if (!selected) {
@@ -480,17 +501,79 @@ export function AssetLookup({ kind }: { kind: Kind }) {
     return () => controller.abort()
   }, [kind, selected])
 
+  const selectPlayer = (entry: Player, index: number) => {
+    setSelected(entry.id)
+    setHighlighted(index)
+  }
+
+  const clearSelection = () => {
+    setSelected('')
+    setAssets([])
+    searchInputRef.current?.focus()
+  }
+
   return <div className="asset-lookup">
     <div className="asset-heading"><div><div className="eyebrow">資產管理</div><h1>{kind === 'inventory' ? '玩家背包查詢' : '玩家貨幣查詢'}</h1></div><span className="asset-tag">API 即時資料</span></div>
     <section className="asset-panel"><h2>選擇玩家</h2>
-      <label>搜尋玩家<input value={query} onChange={(event) => { setQuery(event.target.value); setSelected('') }} placeholder="玩家代碼、暱稱、電子郵件或識別碼" /></label>
-      <label>玩家<select value={selected} onChange={(event) => setSelected(event.target.value)} disabled={loadingPlayers}>
-        <option value="">{loadingPlayers ? '載入玩家中…' : '請選擇玩家'}</option>
-        {players.map((entry) => <option value={entry.id} key={entry.id}>{entry.player_code} · {entry.nickname}</option>)}
-      </select></label>
-      {error && <p className="asset-note" role="alert">{error}</p>}
-
-      {!loadingPlayers && !players.length && !error && <p className="asset-note">沒有符合條件的玩家。</p>}
+      <label htmlFor={`${listboxId}-input`}>搜尋玩家</label>
+      <input
+        id={`${listboxId}-input`}
+        ref={searchInputRef}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={players.length > 0}
+        aria-controls={listboxId}
+        aria-activedescendant={highlighted >= 0 ? `${listboxId}-option-${highlighted}` : undefined}
+        value={query}
+        onChange={(event) => { setQuery(event.target.value); setSelected(''); setHighlighted(-1) }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            setHighlighted((current) => movePlayerSearchHighlight(current, players.length, event.key === 'ArrowDown' ? 1 : -1))
+          } else if (event.key === 'Enter' && highlighted >= 0 && players[highlighted]) {
+            event.preventDefault()
+            selectPlayer(players[highlighted], highlighted)
+          }
+        }}
+        placeholder="玩家代碼、暱稱或電子郵件"
+      />
+      <p className="asset-note" role="status" aria-live="polite">
+        {loadingPlayers ? '搜尋玩家中…' : error ? '玩家搜尋失敗。' : players.length
+          ? `找到 ${number(totalPlayers)} 位玩家${totalPlayers > players.length ? `，顯示前 ${number(players.length)} 位` : ''}，點選一位玩家即可查看資產。`
+          : '沒有符合條件的玩家。'}
+      </p>
+      {error && <p className="asset-note asset-error" role="alert">{error}</p>}
+      {players.length > 0 && <div id={listboxId} className="player-search-results" role="listbox" aria-label="玩家搜尋結果">
+        {players.map((entry, index) => {
+          const isSelected = entry.id === selected
+          const isHighlighted = index === highlighted
+          return <button
+            id={`${listboxId}-option-${index}`}
+            type="button"
+            role="option"
+            aria-selected={isSelected}
+            className={`player-search-result${isHighlighted ? ' player-search-result-highlighted' : ''}${isSelected ? ' player-search-result-selected' : ''}`}
+            key={entry.id}
+            onMouseEnter={() => setHighlighted(index)}
+            onFocus={() => setHighlighted(index)}
+            onClick={() => selectPlayer(entry, index)}
+          >
+            <span className="player-search-result-main">
+              <strong>{entry.player_code} · {entry.nickname}</strong>
+              <small>{entry.email || '未設定電子郵件'}</small>
+            </span>
+            <span className="player-search-result-meta">
+              <span>Lv. {entry.level}</span>
+              <span>{statusLabels[entry.status]}</span>
+              {isSelected && <strong>已選擇</strong>}
+            </span>
+          </button>
+        })}
+      </div>}
+      {player && <div className="player-search-selected" role="status">
+        <span>目前玩家：<strong>{player.player_code} · {player.nickname}</strong></span>
+        <button type="button" className="asset-button" onClick={clearSelection}>更換玩家</button>
+      </div>}
     </section>
     {player && <section className="asset-panel"><h2>{player.nickname} · 資產摘要</h2>
       {loadingAssets ? <p className="asset-note">載入資產中…</p> : assets.length ? assets.map((asset) => (
@@ -500,8 +583,6 @@ export function AssetLookup({ kind }: { kind: Kind }) {
     </section>}
   </div>
 }
-
-
 
 function ItemPicker({ inventory, onClose, onSelect }: {
   inventory: AssetRow[]; onClose: () => void; onSelect: (asset: AssetRow) => void
