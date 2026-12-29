@@ -23,6 +23,9 @@
 .system-badge { display: inline-flex; border: 1px solid #51476f; background: #241d3d; color: #c2b4ff; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 700; margin-left: 7px; }
 .gov-tags { display: flex; gap: 6px; flex-wrap: wrap; max-width: 420px; }
 .gov-tag { border: 1px solid #354054; background: #192130; color: #c5cddd; border-radius: 999px; padding: 3px 8px; font-size: 12px; }
+.gov-tag-button { cursor: pointer; font: inherit; color: #c2b4ff; border-color: #51476f; background: #241d3d; }
+.gov-tag-button:hover { border-color: #7768c9; background: #2d2450; }
+.gov-tag-button:focus-visible { outline: 2px solid #a18cff; outline-offset: 2px; }
 .gov-dialog { width: min(680px, calc(100% - 32px)); max-height: 88vh; overflow: auto; color: #e2e7f2; background: #171d29; border: 1px solid #414b61; border-radius: 13px; padding: 22px; }
 .gov-dialog::backdrop { background: #050810bb; }
 .gov-dialog h2 { margin: 5px 0 10px; font-size: 21px; }
@@ -38,6 +41,10 @@
 .gov-check small { color: #8f9bb1; margin-top: 3px; line-height: 1.45; }
 .gov-permission-group { margin-top: 16px; }
 .gov-permission-group h3 { color: #c2b4ff; font-size: 14px; margin: 0 0 8px; }
+.gov-permission-readonly-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.gov-permission-readonly { border: 1px solid #30384a; border-radius: 8px; padding: 10px; background: #111722; }
+.gov-permission-readonly strong, .gov-permission-readonly small { display: block; overflow-wrap: anywhere; }
+.gov-permission-readonly small { color: #8f9bb1; margin-top: 3px; line-height: 1.45; }
 .gov-search { display: flex; align-items: center; gap: 8px; max-width: 420px; color: #a6b2c7; margin: 12px 0; }
 .gov-search input { width: 100%; }
 .gov-empty { display: flex; min-height: 150px; align-items: center; justify-content: center; flex-direction: column; gap: 9px; color: #9da9bd; font-size: 13px; text-align: center; }
