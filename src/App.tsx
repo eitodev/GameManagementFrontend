@@ -10,7 +10,8 @@ import WelcomePage from './WelcomePage'
 import { PlayerDetailPage, PlayerListPage } from './PlayersPage'
 import { AdminUsersPage, ForbiddenPage, RolesPage } from './GovernancePage'
 import { DocumentsPage } from './DocumentsPage'
-import { UNAVAILABLE_ACTION_EVENT } from './LockedAction'
+import { LockedActionButton, UNAVAILABLE_ACTION_EVENT } from './LockedAction'
+import { guideStepLockedReason, resolveGuideSteps } from './guideSteps'
 import { useModalScrollLock } from './modalScrollLock'
 import './governance.css'
 import type { ReactNode } from 'react'
@@ -206,7 +207,7 @@ function AppShell() {
           <Routes>
             <Route path="/" element={<Navigate to="/overview" replace />} />
             {navigation.map(({ path, permission }) => <Route key={path} path={path} element={hasPermission(permission) ? <WorkspacePage path={path} /> : <ForbiddenPage permission={permission} />} />)}
-            <Route path="/players/:playerId" element={<PlayerDetailPage />} />
+            <Route path="/players/:playerId" element={hasPermission('player:read') ? <PlayerDetailPage /> : <ForbiddenPage permission="player:read" />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </section>
@@ -246,6 +247,7 @@ function WorkspacePage({ path }: { path: string }) {
 
 function OverviewShell() {
   const { hasPermission } = useAuth()
+  const guideSteps = resolveGuideSteps(hasPermission)
   const [counts, setCounts] = useState<{ total: number; active: number; banned: number; audit: number } | null>(null)
   const [recent, setRecent] = useState<AuditLog[]>([])
   const [overviewError, setOverviewError] = useState('')
@@ -297,12 +299,19 @@ function OverviewShell() {
       <section className="surface-card" style={{ padding: 19, marginTop: 16 }}>
         <div className="eyebrow">完整體驗導覽</div>
         <h2 style={{ margin: '6px 0' }}>四步看懂核心設計</h2>
-        <p className="asset-note">依序操作玩家資產、目錄、RBAC 與稽核紀錄，即可完整體驗這個後台的主要功能。這是共用合成資料環境；系統預置資料受後端保護，你建立的玩家、目錄、管理員與角色可完整 CRUD，並會在定期重置時清除。</p>
+        <p className="asset-note">{guideSteps.every((step) => step.accessible)
+          ? '依序操作玩家資產、目錄、RBAC 與稽核紀錄，即可完整體驗這個後台的主要功能。這是共用合成資料環境；系統預置資料受後端保護，你建立的玩家、目錄、管理員與角色可完整 CRUD，並會在定期重置時清除。'
+          : '目前帳號權限較低（例如 Viewer 只能查看玩家），鎖定的步驟點了會說明缺少哪個 Permission；登出後改用 Showcase 一鍵登入，即可完整操作四步。這是共用合成資料環境，系統預置資料受後端保護。'}</p>
         <div className="guide-grid">
-          <div className="guide-step"><strong>1. 建立玩家並操作資產</strong><span>新增玩家，進入詳情發放貨幣或道具，再查看交易歷史。</span><NavLink to="/players">前往玩家管理 →</NavLink></div>
-          <div className="guide-step"><strong>2. 建立目錄定義</strong><span>新增道具或貨幣，修改、停用或刪除自己建立的定義；系統預置目錄會顯示系統預置徽章。</span><NavLink to="/catalog">前往遊戲目錄 →</NavLink></div>
-          <div className="guide-step"><strong>3. 驗證 RBAC</strong><span>建立自訂角色與管理員，指派 Permission，再用新帳號登入確認權限即時生效。</span><NavLink to="/roles">前往角色管理 →</NavLink></div>
-          <div className="guide-step"><strong>4. 追蹤稽核紀錄</strong><span>回到稽核頁，找到剛才的資產、玩家或權限異動與異動前後內容。</span><NavLink to="/audit-logs">查看稽核紀錄 →</NavLink></div>
+          {guideSteps.map((step, index) => (
+            <div className={step.accessible ? 'guide-step' : 'guide-step guide-step-locked'} key={step.path}>
+              <strong>{index + 1}. {step.title}</strong>
+              <span>{step.description}</span>
+              {step.accessible
+                ? <NavLink to={step.path}>{step.linkLabel}</NavLink>
+                : <LockedActionButton className="guide-step-link" reason={guideStepLockedReason(step)}>{step.linkLabel}</LockedActionButton>}
+            </div>
+          ))}
         </div>
       </section>
 
@@ -346,7 +355,9 @@ function OverviewShell() {
             <strong>{hasPermission('audit_log:read') ? '尚無近期操作' : '無稽核讀取權限'}</strong>
             <span>{hasPermission('audit_log:read') ? '新的稽核事件會顯示在這裡。' : '目前帳號無法查看稽核紀錄。'}</span>
           </div>}
-          <NavLink className="text-link" to="/audit-logs">查看稽核紀錄 <ArrowUpRight size={15} /></NavLink>
+          {hasPermission('audit_log:read')
+            ? <NavLink className="text-link" to="/audit-logs">查看稽核紀錄 <ArrowUpRight size={15} /></NavLink>
+            : <LockedActionButton className="text-link guide-step-link" reason={guideStepLockedReason(resolveGuideSteps(hasPermission)[3])}>查看稽核紀錄</LockedActionButton>}
         </section>
       </div>
 
