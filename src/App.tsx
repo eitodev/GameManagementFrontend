@@ -372,7 +372,7 @@ function MetricCard({ icon, label, value, note, tone }: { icon: ReactNode; label
 }
 
 function WorkflowStep({ number, title, text }: { number: string; title: string; text: string }) {
-  return <div className="workflow-step"><span className="step-number">{number}</span><div><strong>{title}</strong><span>{text}</span></div><ArrowUpRight size={14} className="step-arrow" /></div>
+  return <div className="workflow-step"><span className="step-number">{number}</span><div><strong>{title}</strong><span>{text}</span></div></div>
 }
 
 function Capability({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
