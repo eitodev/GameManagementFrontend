@@ -37,10 +37,10 @@ import {
 } from 'lucide-react'
 
 const navigation = [
-  { label: '營運總覽', path: '/overview', icon: LayoutDashboard, group: '工作區', permission: 'player:read' },
-  { label: '玩家管理', path: '/players', icon: Users, group: '工作區', permission: 'player:read' },
-  { label: '玩家背包', path: '/inventory', icon: Package, group: '工作區', permission: 'inventory:read' },
-  { label: '玩家貨幣', path: '/currencies', icon: CircleDollarSign, group: '工作區', permission: 'player_currency:read' },
+  { label: '營運總覽', path: '/overview', icon: LayoutDashboard, group: '主要功能', permission: 'player:read' },
+  { label: '玩家管理', path: '/players', icon: Users, group: '主要功能', permission: 'player:read' },
+  { label: '玩家背包', path: '/inventory', icon: Package, group: '主要功能', permission: 'inventory:read' },
+  { label: '玩家貨幣', path: '/currencies', icon: CircleDollarSign, group: '主要功能', permission: 'player_currency:read' },
   { label: '遊戲目錄', path: '/catalog', icon: Gamepad2, group: '遊戲資料', permission: 'item:read' },
   { label: '營運筆記', path: '/documents', icon: FileText, group: '遊戲資料', permission: 'document:read' },
   { label: '管理員管理', path: '/admin-users', icon: UserCog, group: '管理治理', permission: 'admin:read' },
@@ -50,47 +50,47 @@ const navigation = [
 
 const pageCopy: Record<string, { eyebrow: string; title: string; description: string }> = {
   '/overview': {
-    eyebrow: '營運管理 / 總覽',
+    eyebrow: '總覽',
     title: '營運總覽',
-    description: '快速掌握玩家營運狀況與重要操作。',
+    description: '從玩家資產、目錄、權限到稽核紀錄，快速掌握後台狀態。',
   },
   '/players': {
-    eyebrow: '營運管理 / 玩家',
+    eyebrow: '玩家與資產',
     title: '玩家管理',
     description: '搜尋玩家並檢視帳號狀態與遊戲資產。',
   },
   '/inventory': {
-    eyebrow: '資產管理 / 背包',
+    eyebrow: '玩家與資產',
     title: '玩家背包查詢',
     description: '檢視玩家道具堆疊；資產操作會保留在玩家資料脈絡中。',
   },
   '/currencies': {
-    eyebrow: '資產管理 / 貨幣',
+    eyebrow: '玩家與資產',
     title: '玩家貨幣查詢',
     description: '檢視玩家貨幣餘額，並前往玩家資料執行相關操作。',
   },
   '/catalog': {
-    eyebrow: '遊戲資料 / 目錄',
+    eyebrow: '遊戲資料',
     title: '遊戲目錄',
     description: '瀏覽展示環境中的道具與貨幣定義。',
   },
   '/documents': {
-    eyebrow: '遊戲資料 / 營運筆記',
+    eyebrow: '遊戲資料',
     title: '營運筆記',
     description: '記錄活動、維護與客服處理等營運事項。',
   },
   '/admin-users': {
-    eyebrow: '管理治理 / 管理員',
+    eyebrow: '管理治理',
     title: '管理員管理',
     description: '建立管理員並指派角色。',
   },
   '/roles': {
-    eyebrow: '管理治理 / RBAC',
+    eyebrow: '管理治理',
     title: '角色與 Permission',
     description: '建立自訂角色並編輯權限。',
   },
   '/audit-logs': {
-    eyebrow: '管理治理 / 稽核紀錄',
+    eyebrow: '管理治理',
     title: '稽核紀錄',
     description: '追蹤玩家資料與遊戲資產的重要異動。',
   },
@@ -142,20 +142,20 @@ function AppShell() {
         <div className="brand-lockup">
           <div className="brand-mark"><Gamepad2 size={20} strokeWidth={2.2} /></div>
           <div>
-            <div className="brand-name">遊戲<span>營運</span></div>
-            <div className="brand-caption">管理控制台</div>
+            <div className="brand-name">遊戲<span>營運後台</span></div>
+            <div className="brand-caption">玩家資產與權限管理</div>
           </div>
           <button className="icon-button mobile-close" onClick={() => setMobileNavOpen(false)} aria-label="關閉選單"><X size={18} /></button>
         </div>
 
-        <div className="workspace-environment" aria-label="遊戲管理平台，展示工作區，展示環境">
+        <div className="workspace-environment" aria-label="展示環境，共用合成資料">
           <div className="workspace-icon" aria-hidden="true">遊</div>
-          <div className="workspace-copy"><strong>遊戲管理平台</strong><span>展示工作區</span></div>
-          <span className="workspace-environment-badge"><span className="workspace-environment-dot" aria-hidden="true" />展示環境</span>
+          <div className="workspace-copy"><strong>展示環境</strong><span>共用合成資料</span></div>
+          <span className="workspace-environment-badge"><span className="workspace-environment-dot" aria-hidden="true" />展示中</span>
         </div>
 
         <nav className="primary-nav" aria-label="主要導覽">
-          {['工作區', '遊戲資料', '管理治理'].map((group) => (
+          {['主要功能', '遊戲資料', '管理治理'].map((group) => (
             <div className="nav-group" key={group}>
               <div className="nav-section-label">{group}</div>
               {navigation.filter((item) => item.group === group && hasPermission(item.permission)).map(({ label, path, icon: Icon }) => (
@@ -187,7 +187,7 @@ function AppShell() {
       <main className="main-shell" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <button ref={menuButton} aria-expanded={mobileNavOpen} className="icon-button mobile-menu" onClick={() => setMobileNavOpen(true)} aria-label="開啟導覽"><Menu size={20} /></button>
-          <div className="breadcrumbs"><span>遊戲營運</span><span className="crumb-separator">/</span><strong>{currentPage.title}</strong></div>
+          <div className="breadcrumbs"><span>總覽</span><span className="crumb-separator">/</span><strong>{currentPage.title}</strong></div>
           <div className="topbar-right">
             <div className="environment-pill"><span /> 展示環境</div>
             <button className="help-button" onClick={() => setHelpOpen(true)}><span className="help-mark">?</span> 使用說明</button>
@@ -281,8 +281,8 @@ function OverviewShell() {
       <div className="welcome-card">
         <div className="welcome-orb orb-one" /><div className="welcome-orb orb-two" />
         <div className="welcome-copy">
-          <div className="welcome-kicker"><span className="kicker-line" /> 您的營運工作區</div>
-          <h2>歡迎來到<span>營運控制台</span></h2>
+          <div className="welcome-kicker"><span className="kicker-line" /> 展示導覽</div>
+          <h2>先從<span>玩家資產</span>開始</h2>
           <p>管理玩家帳號與遊戲資產，並追蹤每一項重要操作。</p>
           <NavLink to="/players" className="button button-light">前往玩家管理 <ArrowUpRight size={16} /></NavLink>
         </div>
@@ -296,8 +296,8 @@ function OverviewShell() {
 
       <section className="surface-card" style={{ padding: 19, marginTop: 16 }}>
         <div className="eyebrow">完整體驗導覽</div>
-        <h2 style={{ margin: '6px 0' }}>建議這樣看這個作品</h2>
-        <p className="asset-note">這是共用合成資料環境。系統預置資料受後端保護；你建立的玩家、目錄、管理員與角色可完整 CRUD，並會在定期重置時清除。</p>
+        <h2 style={{ margin: '6px 0' }}>四步看懂核心設計</h2>
+        <p className="asset-note">依序操作玩家資產、目錄、RBAC 與稽核紀錄，即可完整體驗這個後台的主要功能。這是共用合成資料環境；系統預置資料受後端保護，你建立的玩家、目錄、管理員與角色可完整 CRUD，並會在定期重置時清除。</p>
         <div className="guide-grid">
           <div className="guide-step"><strong>1. 建立玩家並操作資產</strong><span>新增玩家，進入詳情發放貨幣或道具，再查看交易歷史。</span><NavLink to="/players">前往玩家管理 →</NavLink></div>
           <div className="guide-step"><strong>2. 建立目錄定義</strong><span>新增道具或貨幣，修改、停用或刪除自己建立的定義；系統預置目錄會顯示系統預置徽章。</span><NavLink to="/catalog">前往遊戲目錄 →</NavLink></div>
@@ -307,7 +307,7 @@ function OverviewShell() {
       </section>
 
       <div className="section-heading">
-        <div><div className="eyebrow">工作區概況</div><h2>營運一覽</h2></div>
+        <div><div className="eyebrow">資料概況</div><h2>營運一覽</h2></div>
         <div className="live-label"><span className="live-dot" /> API 即時資料</div>
       </div>
 
@@ -359,10 +359,10 @@ function OverviewShell() {
             <Capability icon={<Activity size={16} />} title="內建操作稽核" text="重要異動會留下紀錄供日後查閱。" />
           </div>
         </div>
-        <div className="demo-note-card"><div className="note-mark">i</div><div><strong>所有訪客共用此展示環境</strong><p>此工作區使用合成遊戲資料。您的異動會對其他訪客可見，資料也可能定期重置。</p></div></div>
+        <div className="demo-note-card"><div className="note-mark">i</div><div><strong>所有訪客共用此展示環境</strong><p>此環境使用合成遊戲資料。您的異動會對其他訪客可見，資料也可能定期重置。</p></div></div>
       </div>
 
-      <footer className="page-footer"><span>遊戲營運控制台</span><span>展示環境 · API 已串接</span></footer>
+      <footer className="page-footer"><span>遊戲營運後台</span><span>展示環境 · API 已串接</span></footer>
     </>
   )
 }
@@ -383,7 +383,7 @@ function ComingSoonPanel({ title }: { title: string }) {
   return (
     <div className="surface-card coming-soon">
       <div className="coming-icon"><Search size={22} /></div>
-      <div className="eyebrow">控制台基礎架構</div>
+      <div className="eyebrow">功能規劃</div>
       <h2>「{title}」即將開發</h2>
       <p>此頁面尚未提供。</p>
       
