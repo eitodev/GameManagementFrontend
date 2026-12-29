@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Eye, KeyRound, ShieldCheck, UserCog, Users } from 'lucide-react'
+import { Eye, KeyRound, Search, ShieldCheck, UserCog, Users, X } from 'lucide-react'
 import { apiRequest, errorMessage, withQuery } from './api'
 import type { AdminUser, PageResponse, Permission, Role } from './api'
 import { useAuth } from './auth'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
+import { matchesPermissionSearch, permissionDescription, permissionGroupLabel } from './permissionLabels'
 
 function SeedBadge() {
   return <span className="seed-badge" title="系統預先建立的展示基準資料">系統預置</span>
 }
 
-function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+function Dialog({ title, children, footer, closeDisabled = false, onClose }: {
+  title: string
+  children: ReactNode
+  footer?: ReactNode
+  closeDisabled?: boolean
+  onClose: () => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current
@@ -19,10 +26,53 @@ function Dialog({ title, children, onClose }: { title: string; children: ReactNo
     return () => dialog?.close()
   }, [])
   return (
-    <dialog ref={ref} className="gov-dialog" aria-label={title} onCancel={(event) => { event.preventDefault(); onClose() }}>
-      <h2>{title}</h2>
-      {children}
+    <dialog
+      ref={ref}
+      className="gov-dialog"
+      aria-label={title}
+      onCancel={(event) => { event.preventDefault(); if (!closeDisabled) onClose() }}
+      onClick={(event) => {
+        if (closeDisabled || event.target !== ref.current) return
+        const rect = ref.current.getBoundingClientRect()
+        const clickedBackdrop = event.clientX < rect.left || event.clientX > rect.right
+          || event.clientY < rect.top || event.clientY > rect.bottom
+        if (clickedBackdrop) onClose()
+      }}
+    >
+      <div className="gov-dialog-header">
+        <h2>{title}</h2>
+        <button type="button" className="gov-dialog-close" aria-label="關閉視窗" disabled={closeDisabled} onClick={onClose}>
+          <X size={19} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="gov-dialog-body">{children}</div>
+      {footer && <div className="gov-dialog-footer">{footer}</div>}
     </dialog>
+  )
+}
+
+function PermissionSearch({ query, total, visible, onChange }: {
+  query: string
+  total: number
+  visible: number
+  onChange: (query: string) => void
+}) {
+  return (
+    <div className="gov-permission-search">
+      <label>
+        <span>搜尋 Permission</span>
+        <span className="gov-permission-search-input">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            placeholder="輸入 code 或中文關鍵字，例如 player:delete、刪除玩家"
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </span>
+      </label>
+      <span className="gov-note" role="status">共 {total} 個 Permission{query.trim() ? `，符合 ${visible} 個` : ''}</span>
+    </div>
   )
 }
 
@@ -356,41 +406,73 @@ function groupPermissions(permissions: Permission[]) {
 }
 
 function PermissionViewer({ role, onClose }: { role: Role; onClose: () => void }) {
-  const groups = useMemo(() => groupPermissions(role.permissions), [role.permissions])
+  const [query, setQuery] = useState('')
+  const visiblePermissions = useMemo(
+    () => role.permissions.filter((permission) => matchesPermissionSearch(permission, query)),
+    [query, role.permissions],
+  )
+  const groups = useMemo(() => groupPermissions(visiblePermissions), [visiblePermissions])
   return (
-    <Dialog title={`查看 Permission：${role.name}`} onClose={onClose}>
+    <Dialog
+      title={`查看 Permission：${role.name}`}
+      onClose={onClose}
+      footer={<button type="button" className="gov-button" onClick={onClose}>關閉</button>}
+    >
       <p>此角色共有 {role.permissions.length} 個 Permission。系統角色僅供查看，不可修改；若要測試權限調整，請先新增自訂角色。</p>
+      <PermissionSearch query={query} total={role.permissions.length} visible={visiblePermissions.length} onChange={setQuery} />
       {groups.length ? groups.map(([group, items]) => (
         <section className="gov-permission-group" key={group}>
-          <h3>{group}</h3>
+          <h3>{permissionGroupLabel(group)}</h3>
           <div className="gov-permission-readonly-list">
             {items.map((permission) => (
               <div className="gov-permission-readonly" key={permission.id}>
                 <strong>{permission.code}</strong>
-                <small>{permission.description ?? permission.name}</small>
+                <small>{permissionDescription(permission)}</small>
               </div>
             ))}
           </div>
         </section>
-      )) : <p>此角色沒有 Permission。</p>}
-      <div className="gov-dialog-actions">
-        <button type="button" className="gov-button" onClick={onClose}>關閉</button>
-      </div>
+      )) : <p>{role.permissions.length ? '沒有符合搜尋條件的 Permission。' : '此角色沒有 Permission。'}</p>}
     </Dialog>
   )
 }
 
 function PermissionEditor({ role, permissions, onClose, onSaved }: { role: Role; permissions: Permission[]; onClose: () => void; onSaved: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(new Set(role.permissions.map((permission) => permission.id)))
+  const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const groups = useMemo(() => groupPermissions(permissions), [permissions])
+  const visiblePermissions = useMemo(
+    () => permissions.filter((permission) => matchesPermissionSearch(permission, query)),
+    [permissions, query],
+  )
+  const groups = useMemo(() => groupPermissions(visiblePermissions), [visiblePermissions])
   return (
-    <Dialog title={`編輯 Permission：${role.name}`} onClose={onClose}>
+    <Dialog
+      title={`編輯 Permission：${role.name}`}
+      onClose={onClose}
+      closeDisabled={busy}
+      footer={(
+        <>
+          <button type="button" className="gov-button" disabled={busy} onClick={onClose}>取消</button>
+          <button type="button" className="gov-primary" disabled={busy} onClick={async () => {
+            setBusy(true); setError('')
+            try {
+              await apiRequest(`/roles/${role.id}/permissions`, {
+                method: 'PUT',
+                body: { permission_ids: [...selected] },
+              })
+              onSaved()
+            } catch (requestError) { setError(errorMessage(requestError)); setBusy(false) }
+          }}>{busy ? '儲存中…' : '儲存 Permission'}</button>
+        </>
+      )}
+    >
       <p>已選 {selected.size} / {permissions.length} 個 Permission。儲存後，擁有此角色的管理員下一次請求即套用。</p>
-      {groups.map(([group, items]) => (
+      <PermissionSearch query={query} total={permissions.length} visible={visiblePermissions.length} onChange={setQuery} />
+      {groups.length ? groups.map(([group, items]) => (
         <section className="gov-permission-group" key={group}>
-          <h3>{group}</h3>
+          <h3>{permissionGroupLabel(group)}</h3>
           <div className="gov-check-list">
             {items.map((permission) => (
               <label className="gov-check" key={permission.id}>
@@ -399,26 +481,13 @@ function PermissionEditor({ role, permissions, onClose, onSaved }: { role: Role;
                   if (event.target.checked) next.add(permission.id); else next.delete(permission.id)
                   return next
                 })} />
-                <span><strong>{permission.code}</strong><small>{permission.description ?? permission.name}</small></span>
+                <span><strong>{permission.code}</strong><small>{permissionDescription(permission)}</small></span>
               </label>
             ))}
           </div>
         </section>
-      ))}
+      )) : <p>沒有符合搜尋條件的 Permission。</p>}
       {error && <p className="gov-error" role="alert">{error}</p>}
-      <div className="gov-dialog-actions">
-        <button type="button" className="gov-button" disabled={busy} onClick={onClose}>取消</button>
-        <button type="button" className="gov-primary" disabled={busy} onClick={async () => {
-          setBusy(true); setError('')
-          try {
-            await apiRequest(`/roles/${role.id}/permissions`, {
-              method: 'PUT',
-              body: { permission_ids: [...selected] },
-            })
-            onSaved()
-          } catch (requestError) { setError(errorMessage(requestError)); setBusy(false) }
-        }}>{busy ? '儲存中…' : '儲存 Permission'}</button>
-      </div>
     </Dialog>
   )
 }
