@@ -81,3 +81,12 @@ scripts/                 專案檢查工具
 4. 使用遊戲目錄查詢道具與貨幣，並依可用功能操作管理頁面。
 
 前端需搭配對應版本的 FastAPI 與 PostgreSQL 服務。API 連線設定與啟動方式見上方「本機開發」。
+
+## 正式部署（Docker + Caddy）
+
+根目錄 `Dockerfile` 以 Node 22 建置前端，再由 Caddy 提供靜態檔案與 SPA fallback，並將同源 `/api/*` 與 `/health` 反向代理到 compose 網路內的後端服務 `api:8000`。
+
+- `DOMAIN=example.com`：Caddy 自動申請 HTTPS 憑證（DNS 需指向主機、80/443 需對外開放）。
+- 未設定 `DOMAIN`：預設 `localhost`（Caddy 內部 CA 的 HTTPS，僅供本機驗證）；本機冒煙測試可設 `DOMAIN=http://localhost` 走純 HTTP。不要把 `DOMAIN` 設成空字串。
+- 憑證與設定需以 volume 保存 `/data`、`/config`（compose 的 `caddy_data`／`caddy_config`），否則容器重建會重新申請憑證。
+- 完整 compose 整合（後端、資料庫、每日重置）不在本 repo 範圍。
