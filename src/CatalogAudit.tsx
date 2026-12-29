@@ -1,30 +1,27 @@
+import { CatalogEditor } from './CatalogEditor'
+import type { CatalogKind, CatalogRow } from './CatalogEditor'
+import { matchesCatalogSearch } from './catalogSearch'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, ClipboardList, Search } from 'lucide-react'
 import { apiRequest, errorMessage, withQuery } from './api'
 import type { AuditLog, CurrencyDefinition, ItemDefinition, PageResponse } from './api'
 import { DateFilterInput } from './DateFilterInput'
+import { useAuth } from './auth'
 import './catalog-audit.css'
-
-type CatalogKind = 'inventory' | 'currency'
-type CatalogRow = {
-  id: string
-  code: string
-  name: string
-  description: string | null
-  isActive: boolean
-  maxStack: number | null
-  isStackable: boolean | null
-  createdAt: string
-  updatedAt: string
-}
+import './governance.css'
+import { LockedActionButton, permissionReason } from './LockedAction'
 
 export function CatalogPage() {
+  const { hasPermission } = useAuth()
   const [kind, setKind] = useState<CatalogKind>('inventory')
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<CatalogRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [detail, setDetail] = useState<CatalogRow | null>(null)
+  const [editor, setEditor] = useState<{ row: CatalogRow | null } | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -39,6 +36,7 @@ export function CatalogPage() {
           isActive: item.is_active,
           maxStack: item.max_stack,
           isStackable: item.is_stackable,
+          isDemoSeed: Boolean(item.is_demo_seed),
           createdAt: item.created_at,
           updatedAt: item.updated_at,
         })))
@@ -50,6 +48,7 @@ export function CatalogPage() {
           isActive: currency.is_active,
           maxStack: null,
           isStackable: null,
+          isDemoSeed: Boolean(currency.is_demo_seed),
           createdAt: currency.created_at,
           updatedAt: currency.updated_at,
         })))
@@ -64,33 +63,49 @@ export function CatalogPage() {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [kind])
+  }, [kind, revision])
 
-  const filtered = rows.filter((row) => `${row.name} ${row.code} ${row.id}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const filtered = rows.filter((row) => matchesCatalogSearch(row, query))
 
   return <div className="ca-page">
-    <div className="ca-heading"><div><div className="eyebrow">遊戲資料 / 目錄</div><h1>遊戲目錄</h1><p>檢視遊戲道具與貨幣定義。</p></div><span className="asset-tag">唯讀 · API 即時資料</span></div>
+    <div className="ca-heading"><div><div className="eyebrow">遊戲資料 / 目錄</div><h1>遊戲目錄</h1><p>建立、修改、停用與刪除自己建立的道具／貨幣定義；系統預置目錄受後端保護。</p></div><span className="asset-tag">API 即時資料</span></div>
     <section className="ca-panel">
+      <div className="asset-toolbar">{hasPermission(kind === 'inventory' ? 'item:create' : 'currency:create')
+        ? <button type="button" className="asset-primary" onClick={() => setEditor({ row: null })}>新增{kind === 'inventory' ? '道具' : '貨幣'}</button>
+        : <LockedActionButton className="asset-primary" reason={permissionReason(kind === 'inventory' ? 'item:create' : 'currency:create', `新增${kind === 'inventory' ? '道具' : '貨幣'}定義`)}>新增{kind === 'inventory' ? '道具' : '貨幣'}</LockedActionButton>}</div>
+      {notice && <p role="status" className="asset-note">{notice}</p>}
+      <p className="asset-note">標示「系統預置」的目錄不可修改、停用或刪除；訪客建立的目錄可完整 CRUD，Demo reset 時會清除。</p>
       <div className="ca-tabs" aria-label="目錄分類">
         <button type="button" aria-pressed={kind === 'inventory'} onClick={() => { setKind('inventory'); setQuery(''); setDetail(null) }}>道具目錄</button>
         <button type="button" aria-pressed={kind === 'currency'} onClick={() => { setKind('currency'); setQuery(''); setDetail(null) }}>貨幣目錄</button>
       </div>
-      <label className="ca-search"><Search size={17} /><span className="ca-sr">搜尋目錄</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋名稱、代碼或識別碼" /></label>
+      <label className="ca-search"><Search size={17} /><span className="ca-sr">搜尋目錄</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜尋名稱或代碼" /></label>
       {error ? <div className="ca-empty" role="alert"><strong>無法載入目錄</strong><span>{error}</span></div>
         : loading ? <div className="ca-empty"><strong>載入目錄中…</strong></div>
         : filtered.length ? <div className="ca-table-wrap"><table className="ca-table"><thead><tr><th>名稱</th><th>代碼</th><th>狀態</th>{kind === 'inventory' && <th>堆疊上限</th>}<th>詳情</th></tr></thead>
-          <tbody>{filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong></td><td>{row.code}</td><td>{row.isActive ? '啟用' : '停用'}</td>
+          <tbody>{filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong>{row.isDemoSeed && <span className="seed-badge">系統預置</span>}</td><td>{row.code}</td><td>{row.isActive ? '啟用' : '停用'}</td>
             {kind === 'inventory' && <td>{row.maxStack === 1 ? '不可堆疊' : row.maxStack?.toLocaleString('zh-TW')}</td>}
-            <td><button type="button" className="asset-button" onClick={() => setDetail(row)}>查看</button></td></tr>)}</tbody></table></div>
+            <td><button type="button" className="asset-button" onClick={() => setDetail(row)}>查看</button>
+              {!hasPermission(kind === 'inventory' ? 'item:update' : 'currency:update')
+                ? <LockedActionButton className="asset-button" reason={permissionReason(kind === 'inventory' ? 'item:update' : 'currency:update', `修改${kind === 'inventory' ? '道具' : '貨幣'}定義`)}>修改</LockedActionButton>
+                : row.isDemoSeed
+                  ? <LockedActionButton className="asset-button" reason="系統預置目錄不可修改、停用或刪除。請先新增自己的目錄定義再測試。">修改</LockedActionButton>
+                  : <button type="button" className="asset-button" onClick={() => setEditor({ row })}>修改</button>}</td></tr>)}</tbody></table></div>
         : <div className="ca-empty"><strong>沒有符合條件的目錄項目。</strong></div>}
       <p className="asset-note">共 {filtered.length} 筆</p>
     </section>
+    {editor && <CatalogEditor key={editor.row?.id ?? kind + ':new'} kind={kind} row={editor.row}
+      onClose={() => setEditor(null)} onSaved={(_id, deleted) => {
+        setEditor(null)
+        setNotice(deleted ? '目錄項目已刪除。' : '目錄項目已儲存。')
+        setRevision((value) => value + 1)
+      }} />}
     {detail && <DetailDialog title={detail.name} onClose={() => setDetail(null)}>
       <dl className="ca-dl">
         <div><dt>識別碼</dt><dd>{detail.id}</dd></div>
         <div><dt>代碼</dt><dd>{detail.code}</dd></div>
         <div><dt>類別</dt><dd>{kind === 'inventory' ? '道具' : '貨幣'}</dd></div>
-        <div><dt>狀態</dt><dd>{detail.isActive ? '啟用' : '停用'}</dd></div>
+        <div><dt>狀態</dt><dd>{detail.isActive ? '啟用' : '停用'}{detail.isDemoSeed ? ' · 系統預置' : ''}</dd></div>
         <div><dt>說明</dt><dd>{detail.description ?? '—'}</dd></div>
         {kind === 'inventory' && <div><dt>堆疊上限</dt><dd>{detail.maxStack}</dd></div>}
         <div><dt>建立時間</dt><dd>{displayDate(detail.createdAt)}</dd></div>
@@ -211,3 +226,7 @@ function DetailDialog({ title, children, onClose }: { title: string; children: R
     <button type="button" className="asset-button" onClick={onClose}>關閉</button>
   </dialog>
 }
+
+
+
+

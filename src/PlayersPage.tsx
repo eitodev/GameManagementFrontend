@@ -1,12 +1,15 @@
+import { PlayerCreateDialog } from './PlayerCreateDialog'
 import { PlayerAssets } from './AssetsPreview'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ChevronLeft, ChevronRight, Filter, Search, Users } from 'lucide-react'
 import { apiRequest, errorMessage, withQuery } from './api'
 import type { PageResponse, Player, PlayerStatus } from './api'
 import { useAuth } from './auth'
 import { DateFilterInput } from './DateFilterInput'
 import './players.css'
+import './governance.css'
+import { LockedActionButton, permissionReason } from './LockedAction'
 
 const statusLabels: Record<PlayerStatus, string> = {
   active: '正常',
@@ -27,6 +30,9 @@ function StatusBadge({ status }: { status: PlayerStatus }) {
 }
 
 export function PlayerListPage() {
+  const { hasPermission } = useAuth()
+  const navigate = useNavigate()
+  const [creating, setCreating] = useState(false)
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const keyword = params.get('q') ?? ''
@@ -96,7 +102,14 @@ export function PlayerListPage() {
 
   return (
     <div className="players-page">
-      <div className="player-page-heading"><div className="eyebrow">營運管理 / 玩家</div><h1>玩家管理</h1><p>搜尋玩家、查看帳號狀態與營運資料。</p></div>
+            <div className="player-page-heading"><div className="eyebrow">營運管理 / 玩家</div><h1>玩家管理</h1><p>搜尋玩家、查看帳號狀態與營運資料。</p></div>
+      <div className="asset-toolbar">{hasPermission('player:create')
+        ? <button type="button" className="asset-primary" onClick={() => setCreating(true)}>新增玩家</button>
+        : <LockedActionButton className="asset-primary" reason={permissionReason('player:create', '新增玩家')}>新增玩家</LockedActionButton>}</div>
+      {creating && <PlayerCreateDialog onClose={() => setCreating(false)} onCreated={(player) => {
+        setCreating(false)
+        navigate('/players/' + player.id, { state: { from: returnTo } })
+      }} />}
       <section className="player-panel" aria-label="玩家查詢條件">
         <div className="player-panel-title"><Filter size={17} /><h2>查詢條件</h2></div>
         <div className="player-filters">
@@ -129,7 +142,7 @@ export function PlayerListPage() {
           : result?.items.length ? <div className="player-table-wrap"><table className="player-table">
             <thead><tr><th>玩家</th><th>電子郵件</th><th>等級</th><th>狀態</th><th>註冊時間（UTC）</th><th>詳情</th></tr></thead>
             <tbody>{result.items.map((player) => <tr key={player.id}>
-              <td><Link className="player-name-link" to={'/players/' + player.id} state={{ from: returnTo }}>{player.nickname}</Link><small>{player.player_code}</small></td>
+              <td><Link className="player-name-link" to={'/players/' + player.id} state={{ from: returnTo }}>{player.nickname}</Link>{player.is_demo_seed && <span className="seed-badge">系統預置</span>}<small>{player.player_code}</small></td>
               <td>{player.email ?? '—'}</td><td>{player.level}</td><td><StatusBadge status={player.status} /></td>
               <td>{formatDate(player.registered_at)}</td>
               <td><Link className="player-detail-link" to={'/players/' + player.id} state={{ from: returnTo }}>查看</Link></td>
@@ -147,6 +160,7 @@ export function PlayerListPage() {
 }
 
 export function PlayerDetailPage() {
+  const navigate = useNavigate()
   const { playerId } = useParams()
   const location = useLocation()
   const { hasPermission } = useAuth()
@@ -154,6 +168,8 @@ export function PlayerDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [operation, setOperation] = useState<'active' | 'banned' | null>(null)
+  const [editingEmail, setEditingEmail] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [message, setMessage] = useState('')
   const state = location.state as { from?: string } | null
   const backTo = state?.from?.startsWith('/players') ? state.from : '/players'
@@ -189,9 +205,22 @@ export function PlayerDetailPage() {
   return (
     <div className="players-page">
       <Link className="player-back" to={backTo}><ArrowLeft size={16} /> 返回玩家列表</Link>
-      <div className="player-detail-heading"><div><div className="eyebrow">營運管理 / 玩家詳情</div><h1>{player.nickname}</h1><p>{player.player_code} <StatusBadge status={player.status} /></p></div>
-        {canChangeStatus && <button type="button" className={player.status === 'active' ? 'player-action-danger' : 'player-action-primary'} onClick={() => { setMessage(''); setOperation(player.status === 'active' ? 'banned' : 'active') }}>{player.status === 'active' ? '停權玩家' : '解除停權'}</button>}
+      <div className="player-detail-heading"><div><div className="eyebrow">營運管理 / 玩家詳情</div><h1>{player.nickname}{player.is_demo_seed && <span className="seed-badge">系統預置</span>}</h1><p>{player.player_code} <StatusBadge status={player.status} /></p></div>
+        <div className="gov-actions">
+          {hasPermission('player:update')
+            ? <button type="button" className="player-button-muted" onClick={() => { setMessage(''); setEditingEmail(true) }}>修改 Email</button>
+            : <LockedActionButton className="player-button-muted" reason={permissionReason('player:update', '修改玩家 Email')}>修改 Email</LockedActionButton>}
+          {canChangeStatus
+            ? <button type="button" className={player.status === 'active' ? 'player-action-danger' : 'player-action-primary'} onClick={() => { setMessage(''); setOperation(player.status === 'active' ? 'banned' : 'active') }}>{player.status === 'active' ? '停權玩家' : '解除停權'}</button>
+            : <LockedActionButton className={player.status === 'active' ? 'player-action-danger' : 'player-action-primary'} reason={player.status === 'suspended' ? '目前玩家狀態為暫停，無法在此執行停權或解除停權。' : permissionReason(player.status === 'active' ? 'player:ban' : 'player:unban', player.status === 'active' ? '停權玩家' : '解除玩家停權')}>{player.status === 'active' ? '停權玩家' : '解除停權'}</LockedActionButton>}
+          {!hasPermission('player:delete')
+            ? <LockedActionButton className="player-action-danger" reason={permissionReason('player:delete', '刪除玩家')}>刪除玩家</LockedActionButton>
+            : player.is_demo_seed
+              ? <LockedActionButton className="player-action-danger" reason="系統預置玩家不可刪除。請先新增自己的玩家，再測試刪除流程。">刪除玩家</LockedActionButton>
+              : <button type="button" className="player-action-danger" onClick={() => { setMessage(''); setDeleting(true) }}>刪除玩家</button>}
+        </div>
       </div>
+      {player.is_demo_seed && <p className="asset-note">這是系統預置玩家：可查看、修改 Email、停權／解除停權與操作資產，但不可刪除。</p>}
       {message && <div className="player-success" role="status">{message}</div>}
       <section className="player-panel">
         <div className="player-panel-title"><Users size={18} /><h2>玩家基本資料</h2></div>
@@ -203,6 +232,8 @@ export function PlayerDetailPage() {
         </dl>
       </section>
       <PlayerAssets key={player.id} playerId={player.id} playerName={player.nickname} />
+      {editingEmail && <EmailDialog player={player} onClose={() => setEditingEmail(false)} onSaved={(updated) => { setPlayer(updated); setEditingEmail(false); setMessage('玩家 Email 已更新。') }} />}
+      {deleting && <DeletePlayerDialog player={player} onClose={() => setDeleting(false)} onDeleted={() => navigate(backTo, { replace: true })} />}
       {operation && <StatusDialog player={player} operation={operation} onClose={() => setOperation(null)} onConfirm={async (reason) => {
         const endpoint = operation === 'banned' ? 'ban' : 'unban'
         const updated = await apiRequest<Player>(`/players/${player.id}/${endpoint}`, {
@@ -253,5 +284,54 @@ function StatusDialog({ player, operation, onClose, onConfirm }: {
       <div className="player-dialog-actions"><button type="button" className="player-button-muted" onClick={onClose} disabled={submitting}>取消</button>
         <button type="submit" className={operation === 'banned' ? 'player-action-danger' : 'player-action-primary'} disabled={!reason.trim() || submitting}>{submitting ? '處理中…' : `確認${action}`}</button></div>
     </form>
+  </dialog>
+}
+
+
+
+function EmailDialog({ player, onClose, onSaved }: { player: Player; onClose: () => void; onSaved: (player: Player) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [email, setEmail] = useState(player.email ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close() }, [])
+  return <dialog ref={dialog} className="player-dialog" aria-labelledby="player-email-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
+    <form onSubmit={async (event) => {
+      event.preventDefault(); if (busy) return
+      setBusy(true); setError('')
+      try {
+        const updated = await apiRequest<Player>(`/players/${player.id}`, {
+          method: 'PUT',
+          body: { email: email.trim() || null },
+        })
+        onSaved(updated)
+      } catch (requestError) { setError(errorMessage(requestError)); setBusy(false) }
+    }}>
+      <div className="eyebrow">玩家資料</div><h2 id="player-email-title">修改 Email</h2>
+      <p>只開放修改 Email；暱稱、等級、狀態與玩家代碼屬於遊戲擁有資料，不可在此修改。留空可清除 Email。</p>
+      <label>電子郵件<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="player@example.com" disabled={busy} /></label>
+      {error && <p role="alert">{error}</p>}
+      <div className="player-dialog-actions"><button type="button" className="player-button-muted" disabled={busy} onClick={onClose}>取消</button><button type="submit" className="player-action-primary" disabled={busy}>{busy ? '儲存中…' : '儲存 Email'}</button></div>
+    </form>
+  </dialog>
+}
+
+function DeletePlayerDialog({ player, onClose, onDeleted }: { player: Player; onClose: () => void; onDeleted: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close() }, [])
+  return <dialog ref={dialog} className="player-dialog" aria-labelledby="player-delete-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
+    <div className="eyebrow">玩家資料</div><h2 id="player-delete-title">確認刪除玩家</h2>
+    <p>確定刪除 {player.nickname}（{player.player_code}）？若已有資產或交易紀錄，後端可能拒絕刪除。</p>
+    {error && <p role="alert">{error}</p>}
+    <div className="player-dialog-actions">
+      <button type="button" className="player-button-muted" disabled={busy} onClick={onClose}>取消</button>
+      <button type="button" className="player-action-danger" disabled={busy} onClick={async () => {
+        setBusy(true); setError('')
+        try { await apiRequest<void>(`/players/${player.id}`, { method: 'DELETE' }); onDeleted() }
+        catch (requestError) { setError(errorMessage(requestError)); setBusy(false) }
+      }}>{busy ? '刪除中…' : '確認刪除'}</button>
+    </div>
   </dialog>
 }

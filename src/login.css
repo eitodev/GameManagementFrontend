@@ -28,3 +28,14 @@
 .login-info p { font-size: 12px; color: #bca98c; }
 .login-info strong { color: #e4c18b; }
 @media (max-width: 480px) { .login-card { padding: 22px; } }
+
+.demo-login-actions { display: grid; gap: 10px; margin-bottom: 20px; }
+.demo-login-actions p { color: #939db2; font-size: 12px; line-height: 1.6; margin: 2px 0 0; }
+.demo-login-primary, .demo-login-secondary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.demo-login-primary { border: 0; background: #a18cff; color: #17112d; }
+.demo-login-primary:hover { background: #b4a4ff; }
+.demo-login-secondary { border: 1px solid #4a5268; background: #1b2231; color: #dbe2f0; }
+.demo-login-secondary:hover { background: #232c3f; }
+.demo-login-primary:disabled, .demo-login-secondary:disabled { opacity: .55; cursor: not-allowed; }
+.login-divider { display: flex; align-items: center; gap: 12px; color: #7f8aa0; font-size: 12px; margin: 4px 0 18px; }
+.login-divider::before, .login-divider::after { content: ''; height: 1px; background: #30384a; flex: 1; }

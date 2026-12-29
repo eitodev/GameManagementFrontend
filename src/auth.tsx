@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { login as loginRequest, setAccessToken, setUnauthorizedHandler } from './api'
-import type { CurrentAdmin } from './api'
+import { demoLogin as demoLoginRequest, login as loginRequest, setAccessToken, setUnauthorizedHandler } from './api'
+import type { CurrentAdmin, DemoAccount } from './api'
 
 type AuthContextValue = {
   admin: CurrentAdmin | null
   login: (username: string, password: string) => Promise<CurrentAdmin>
+  demoLogin: (account: DemoAccount) => Promise<CurrentAdmin>
   logout: () => void
   hasPermission: (permission: string) => boolean
 }
@@ -48,12 +49,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return currentAdmin
   }, [])
 
+  const demoLogin = useCallback(async (account: DemoAccount) => {
+    const currentAdmin = await demoLoginRequest(account)
+    setAdmin(currentAdmin)
+    return currentAdmin
+  }, [])
+
   const value = useMemo<AuthContextValue>(() => ({
     admin,
     login,
+    demoLogin,
     logout,
     hasPermission: (permission) => admin?.permission_codes.includes(permission) ?? false,
-  }), [admin, login, logout])
+  }), [admin, login, demoLogin, logout])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

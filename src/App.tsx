@@ -8,6 +8,10 @@ import LoginPage from './LoginPage'
 import { useEffect, useRef, useState } from 'react'
 import WelcomePage from './WelcomePage'
 import { PlayerDetailPage, PlayerListPage } from './PlayersPage'
+import { AdminUsersPage, ForbiddenPage, RolesPage } from './GovernancePage'
+import { DocumentsPage } from './DocumentsPage'
+import { UNAVAILABLE_ACTION_EVENT } from './LockedAction'
+import './governance.css'
 import type { ReactNode } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -18,6 +22,7 @@ import {
   BadgeCheck,
   ChevronDown,
   CircleDollarSign,
+  FileText,
   Gamepad2,
   LayoutDashboard,
   Menu,
@@ -26,17 +31,21 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  UserCog,
   Users,
   X,
 } from 'lucide-react'
 
 const navigation = [
-  { label: '營運總覽', path: '/overview', icon: LayoutDashboard, group: '工作區' },
-  { label: '玩家管理', path: '/players', icon: Users, group: '工作區' },
-  { label: '玩家背包', path: '/inventory', icon: Package, group: '工作區' },
-  { label: '玩家貨幣', path: '/currencies', icon: CircleDollarSign, group: '工作區' },
-  { label: '遊戲目錄', path: '/catalog', icon: Gamepad2, group: '遊戲資料' },
-  { label: '稽核紀錄', path: '/audit-logs', icon: Activity, group: '遊戲資料' },
+  { label: '營運總覽', path: '/overview', icon: LayoutDashboard, group: '工作區', permission: 'player:read' },
+  { label: '玩家管理', path: '/players', icon: Users, group: '工作區', permission: 'player:read' },
+  { label: '玩家背包', path: '/inventory', icon: Package, group: '工作區', permission: 'inventory:read' },
+  { label: '玩家貨幣', path: '/currencies', icon: CircleDollarSign, group: '工作區', permission: 'player_currency:read' },
+  { label: '遊戲目錄', path: '/catalog', icon: Gamepad2, group: '遊戲資料', permission: 'item:read' },
+  { label: '營運筆記', path: '/documents', icon: FileText, group: '遊戲資料', permission: 'document:read' },
+  { label: '管理員管理', path: '/admin-users', icon: UserCog, group: '管理治理', permission: 'admin:read' },
+  { label: '角色與 Permission', path: '/roles', icon: ShieldCheck, group: '管理治理', permission: 'role:read' },
+  { label: '稽核紀錄', path: '/audit-logs', icon: Activity, group: '管理治理', permission: 'audit_log:read' },
 ]
 
 const pageCopy: Record<string, { eyebrow: string; title: string; description: string }> = {
@@ -65,6 +74,21 @@ const pageCopy: Record<string, { eyebrow: string; title: string; description: st
     title: '遊戲目錄',
     description: '瀏覽展示環境中的道具與貨幣定義。',
   },
+  '/documents': {
+    eyebrow: '遊戲資料 / 營運筆記',
+    title: '營運筆記',
+    description: '記錄活動、維護與客服處理等營運事項。',
+  },
+  '/admin-users': {
+    eyebrow: '管理治理 / 管理員',
+    title: '管理員管理',
+    description: '建立管理員並指派角色。',
+  },
+  '/roles': {
+    eyebrow: '管理治理 / RBAC',
+    title: '角色與 Permission',
+    description: '建立自訂角色並編輯權限。',
+  },
   '/audit-logs': {
     eyebrow: '管理治理 / 稽核紀錄',
     title: '稽核紀錄',
@@ -73,12 +97,27 @@ const pageCopy: Record<string, { eyebrow: string; title: string; description: st
 }
 
 function AppShell() {
-  const { admin, logout } = useAuth()
+  const { admin, logout, hasPermission } = useAuth()
   const navigate = useNavigate()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [unavailableReason, setUnavailableReason] = useState('')
   const menuButton = useRef<HTMLButtonElement>(null)
   const location = useLocation()
+  useEffect(() => {
+    let timer: number | undefined
+    function onUnavailable(event: Event) {
+      const reason = (event as CustomEvent<string>).detail
+      setUnavailableReason(reason)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setUnavailableReason(''), 5000)
+    }
+    window.addEventListener(UNAVAILABLE_ACTION_EVENT, onUnavailable)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener(UNAVAILABLE_ACTION_EVENT, onUnavailable)
+    }
+  }, [])
   useEffect(() => {
     if (!mobileNavOpen) return
     function onKey(event: KeyboardEvent) {
@@ -114,10 +153,10 @@ function AppShell() {
         </div>
 
         <nav className="primary-nav" aria-label="主要導覽">
-          {['工作區', '遊戲資料'].map((group) => (
+          {['工作區', '遊戲資料', '管理治理'].map((group) => (
             <div className="nav-group" key={group}>
               <div className="nav-section-label">{group}</div>
-              {navigation.filter((item) => item.group === group).map(({ label, path, icon: Icon }) => (
+              {navigation.filter((item) => item.group === group && hasPermission(item.permission)).map(({ label, path, icon: Icon }) => (
                 <NavLink
                   key={path}
                   to={path}
@@ -137,7 +176,7 @@ function AppShell() {
           <div className="system-status"><span className="status-pulse" /><span>API 連線</span><strong>已登入</strong></div>
           <div className="sidebar-profile">
             <div className="avatar avatar-purple">{admin.username.slice(0, 2)}</div>
-            <div className="profile-copy"><strong>{admin.username}</strong><span>{admin.email}</span></div>
+            <div className="profile-copy"><strong>{admin.username}</strong><span>{admin.roles?.join('、') || admin.email}</span></div>
             <button type="button" className="icon-button" aria-label="登出" title="登出" onClick={() => { logout(); navigate('/login', { replace: true }) }}><LogOut size={17} /></button>
             
           </div>
@@ -164,18 +203,22 @@ function AppShell() {
         <section className="page-content">
           <Routes>
             <Route path="/" element={<Navigate to="/overview" replace />} />
-            {navigation.map(({ path }) => <Route key={path} path={path} element={<WorkspacePage path={path} />} />)}
+            {navigation.map(({ path, permission }) => <Route key={path} path={path} element={hasPermission(permission) ? <WorkspacePage path={path} /> : <ForbiddenPage permission={permission} />} />)}
             <Route path="/players/:playerId" element={<PlayerDetailPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </section>
       </main>
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {unavailableReason && <div className="unavailable-toast" role="alert"><strong>無法執行此操作</strong>{unavailableReason}</div>}
     </div>
   )
 }
 
 function WorkspacePage({ path }: { path: string }) {
+  if (path === '/admin-users') return <AdminUsersPage />
+  if (path === '/roles') return <RolesPage />
+  if (path === '/documents') return <DocumentsPage />
   if (path === '/catalog') return <CatalogPage />
   if (path === '/audit-logs') return <AuditPage />
   if (path === '/players') return <PlayerListPage />
@@ -248,6 +291,18 @@ function OverviewShell() {
           <div className="float-chip chip-secure"><ShieldCheck size={14} /><span>權限控管</span></div>
         </div>
       </div>
+
+      <section className="surface-card" style={{ padding: 19, marginTop: 16 }}>
+        <div className="eyebrow">完整體驗導覽</div>
+        <h2 style={{ margin: '6px 0' }}>建議這樣看這個作品</h2>
+        <p className="asset-note">這是共用合成資料環境。系統預置資料受後端保護；你建立的玩家、目錄、管理員與角色可完整 CRUD，並會在定期重置時清除。</p>
+        <div className="guide-grid">
+          <div className="guide-step"><strong>1. 建立玩家並操作資產</strong><span>新增玩家，進入詳情發放貨幣或道具，再查看交易歷史。</span><NavLink to="/players">前往玩家管理</NavLink></div>
+          <div className="guide-step"><strong>2. 建立目錄定義</strong><span>新增道具或貨幣，修改、停用或刪除自己建立的定義；系統預置目錄會顯示系統預置徽章。</span><NavLink to="/catalog">前往遊戲目錄</NavLink></div>
+          <div className="guide-step"><strong>3. 驗證 RBAC</strong><span>建立自訂角色與管理員，指派 Permission，再用新帳號登入確認權限即時生效。</span><NavLink to="/roles">前往角色管理</NavLink></div>
+          <div className="guide-step"><strong>4. 追蹤稽核紀錄</strong><span>回到稽核頁，找到剛才的資產、玩家或權限異動與異動前後內容。</span><NavLink to="/audit-logs">查看稽核紀錄</NavLink></div>
+        </div>
+      </section>
 
       <div className="section-heading">
         <div><div className="eyebrow">工作區概況</div><h2>營運一覽</h2></div>

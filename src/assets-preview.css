@@ -28,3 +28,14 @@
 .asset-preview-balance span { color: #99a7be; font-size: 12px; margin-bottom: 5px; }
 .asset-cancel { border: 0; background: transparent; color: #a6b1c7; cursor: pointer; margin-top: 10px; }
 .asset-link { display: inline-block; margin-top: 15px; }
+
+.asset-toolbar { display: flex; justify-content: flex-end; margin: 12px 0; }
+.item-picker label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.item-picker input { border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #e1e6f2; padding: 9px; }
+.item-picker-list { list-style: none; padding: 0; margin: 12px 0; max-height: 45vh; overflow-y: auto; }
+.item-picker-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #2b3343; padding: 10px 0; }
+.item-picker-list small { display: block; color: #a3aec2; margin-top: 4px; }
+
+.catalog-editor label, .player-editor label { display: flex; flex-direction: column; gap: 6px; margin: 11px 0; color: #c5cee0; font-size: 14px; }
+.catalog-editor input:not([type=checkbox]), .catalog-editor textarea, .player-editor input { border: 1px solid #3d475c; border-radius: 7px; background: #101620; color: #e1e6f2; padding: 9px; font: inherit; }
+.catalog-editor .catalog-check { flex-direction: row; align-items: center; }

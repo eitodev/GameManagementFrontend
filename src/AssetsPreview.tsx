@@ -1,3 +1,4 @@
+import { summarizeInventory } from './inventorySummary'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, apiRequest, errorMessage, withQuery } from './api'
@@ -13,6 +14,8 @@ import type {
 } from './api'
 import { useAuth } from './auth'
 import './assets-preview.css'
+import './governance.css'
+import { LockedActionButton, permissionReason } from './LockedAction'
 
 type Kind = 'inventory' | 'currency'
 type Action = 'grant' | 'remove' | 'adjust'
@@ -71,30 +74,7 @@ async function loadInventory(playerId: string, signal?: AbortSignal): Promise<As
     }), { signal })
     stacks.push(...next.items)
   }
-  const totals = new Map<string, number>()
-  for (const stack of stacks) totals.set(stack.item_id, (totals.get(stack.item_id) ?? 0) + stack.quantity)
-  if (!items.length) {
-    const rows = new Map<string, AssetRow>()
-    for (const stack of stacks) {
-      rows.set(stack.item_id, {
-        id: stack.item_id,
-        code: stack.item_code,
-        name: stack.item_name,
-        quantity: totals.get(stack.item_id) ?? 0,
-        maxStack: stack.max_stack,
-        isActive: true,
-      })
-    }
-    return [...rows.values()]
-  }
-  return items.map((item) => ({
-    id: item.id,
-    code: item.code,
-    name: item.name,
-    quantity: totals.get(item.id) ?? 0,
-    maxStack: item.max_stack,
-    isActive: item.is_active,
-  }))
+  return summarizeInventory(stacks, items)
 }
 
 async function loadCurrencies(playerId: string, signal?: AbortSignal): Promise<AssetRow[]> {
@@ -170,6 +150,8 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<AssetRow | null>(null)
+  const [pickingItem, setPickingItem] = useState(false)
+  const [grantOnly, setGrantOnly] = useState(false)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -214,6 +196,11 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
       </button>)}
     </div>
     {error && <p className="asset-note" role="alert">{error}</p>}
+    {!showHistory && kind === 'inventory' && <div className="asset-toolbar">
+      {hasPermission('inventory:grant')
+        ? <button type="button" className="asset-primary" disabled={loading} onClick={() => setPickingItem(true)}>發放道具</button>
+        : <LockedActionButton className="asset-primary" reason={permissionReason('inventory:grant', '發放道具')}>發放道具</LockedActionButton>}
+    </div>}
     {loading ? <p className="asset-note">載入資產資料中…</p> : showHistory ? <div className="asset-history">
       {history.length ? history.map((entry) => <div className="asset-history-row" key={entry.id}>
         <div><strong>{entry.assetName} · {actionLabels[entry.action] ?? entry.action}</strong><small>{entry.reason} · {new Date(entry.at).toLocaleString('zh-TW', { timeZone: 'UTC' })} UTC</small></div>
@@ -226,15 +213,22 @@ export function PlayerAssets({ playerId, playerName }: { playerId: string; playe
         return <tr key={asset.id}><td><strong>{asset.name}</strong><small>{asset.code}{asset.isActive ? '' : ' · 已停用'}</small></td><td>{number(asset.quantity)}</td>
           {kind === 'inventory' && <td><details><summary>{number(stacks)} 組 · 每組上限 {number(asset.maxStack)}</summary>{stacks > 0 && <span>滿組 {number(Math.floor(asset.quantity / asset.maxStack))} 組{asset.quantity % asset.maxStack > 0 ? `，另有 ${number(asset.quantity % asset.maxStack)}` : ''}</span>}</details></td>}
           <td>{canMutate && asset.isActive
-            ? <button type="button" className="asset-button" onClick={() => { setReceipt(null); setEditing(asset) }}>異動</button>
-            : <span className="asset-note">{asset.isActive ? '唯讀' : '不可異動'}</span>}</td></tr>
+            ? <button type="button" className="asset-button" onClick={() => { setReceipt(null); setGrantOnly(false); setEditing(asset) }}>異動</button>
+            : <LockedActionButton className="asset-button" reason={!asset.isActive ? '此資產定義已停用，無法執行異動。' : permissionReason(kind === 'inventory' ? 'inventory:grant / inventory:remove / inventory:adjust' : 'player_currency:grant / player_currency:consume / player_currency:adjust', '異動玩家資產')}>異動</LockedActionButton>}</td></tr>
       })}</tbody>
-    </table></div> : <p className="asset-note">目前沒有可顯示的資產定義。</p>}
+    </table></div> : <p className="asset-note">{kind === 'inventory' ? '尚未持有任何物品。' : '目前沒有貨幣餘額。'}</p>}
     {receipt && <div className="asset-receipt" role="status"><strong>資產異動完成 · {actionLabels[receipt.action] ?? receipt.action}</strong>
       <span>{receipt.assetName}　{number(receipt.before)} → {number(receipt.after)}</span>
       <span>原因：{receipt.reason}</span>
       <span>Operation ID：{receipt.operationId}</span></div>}
+    {pickingItem && <ItemPicker inventory={inventory} onClose={() => setPickingItem(false)} onSelect={(asset) => {
+      setPickingItem(false)
+      setReceipt(null)
+      setGrantOnly(true)
+      setEditing(asset)
+    }} />}
     {editing && <AssetDialog
+      grantOnly={grantOnly}
       kind={kind}
       asset={editing}
       playerId={playerId}
@@ -255,7 +249,8 @@ type PendingOperation = {
   operationId: string
 }
 
-function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm }: {
+function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, grantOnly }: {
+  grantOnly: boolean
   kind: Kind
   asset: AssetRow
   playerId: string
@@ -279,7 +274,7 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm }: 
       ...(hasPermission('player_currency:adjust') ? ['adjust' as const] : []),
     ]
   }, [hasPermission, kind])
-  const [action, setAction] = useState<Action>(availableActions[0] ?? 'grant')
+  const [action, setAction] = useState<Action>(grantOnly ? 'grant' : availableActions[0] ?? 'grant')
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -385,7 +380,7 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm }: 
 
   return <dialog ref={dialog} className="asset-dialog" onCancel={(event) => { event.preventDefault(); if (!submitting) onClose() }} aria-labelledby="asset-dialog-title">
     <div className="eyebrow">資產異動</div>
-    <h2 id="asset-dialog-title">{confirming ? '確認異動' : '設定資產異動'}</h2>
+    <h2 id="asset-dialog-title">{grantOnly ? (confirming ? '確認發放道具' : '設定發放道具') : (confirming ? '確認異動' : '設定資產異動')}</h2>
     <p>{playerName} · {asset.name}</p>
     {confirming ? <>
       <div className="asset-preview-balance"><span>異動前後</span><strong>{number(asset.quantity)} → {number(after)}</strong></div>
@@ -405,11 +400,11 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm }: 
       setError('')
       setConfirming(true)
     }}>
-      <label>操作類型<select value={action} onChange={(event) => setAction(event.target.value as Action)}>
+      {grantOnly ? <p>操作類型：發放</p> : <label>操作類型<select value={action} onChange={(event) => setAction(event.target.value as Action)}>
         {availableActions.map((available) => <option value={available} key={available}>
           {kind === 'currency' && available === 'remove' ? '消耗' : actionLabels[available]}
         </option>)}
-      </select></label>
+      </select></label>}
       <label>{action === 'adjust' ? '目標數量' : '異動數量'}<input type="number" min={action === 'adjust' ? 0 : 1} max={kind === 'inventory' && action !== 'adjust' ? 10000 : undefined} step={1} required value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
       <label>操作原因<textarea required maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
       {amount && after < 0 && <p role="alert">數量不足，無法執行此操作。</p>}
@@ -494,13 +489,60 @@ export function AssetLookup({ kind }: { kind: Kind }) {
         {players.map((entry) => <option value={entry.id} key={entry.id}>{entry.player_code} · {entry.nickname}</option>)}
       </select></label>
       {error && <p className="asset-note" role="alert">{error}</p>}
+
       {!loadingPlayers && !players.length && !error && <p className="asset-note">沒有符合條件的玩家。</p>}
     </section>
     {player && <section className="asset-panel"><h2>{player.nickname} · 資產摘要</h2>
       {loadingAssets ? <p className="asset-note">載入資產中…</p> : assets.length ? assets.map((asset) => (
         <div className="asset-history-row" key={asset.id}><strong>{asset.name}</strong><span>{number(asset.quantity)}</span></div>
-      )) : <p className="asset-note">目前沒有可顯示的資產定義。</p>}
+      )) : <p className="asset-note">{kind === 'inventory' ? '尚未持有任何物品。' : '目前沒有貨幣餘額。'}</p>}
       <Link className="asset-primary asset-link" to={'/players/' + player.id}>前往玩家詳情操作</Link>
     </section>}
   </div>
 }
+
+
+
+function ItemPicker({ inventory, onClose, onSelect }: {
+  inventory: AssetRow[]; onClose: () => void; onSelect: (asset: AssetRow) => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [items, setItems] = useState<ItemDefinition[]>([])
+  const [query, setQuery] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError('')
+    void apiRequest<ItemDefinition[]>('/items', { signal: controller.signal })
+      .then((result) => { if (!controller.signal.aborted) setItems(result.filter((item) => item.is_active)) })
+      .catch((requestError: unknown) => { if (!controller.signal.aborted) setError(errorMessage(requestError)) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [attempt])
+  const matching = items.filter((item) => (item.name + ' ' + item.code).toLowerCase().includes(query.trim().toLowerCase()))
+  return <dialog ref={dialog} className="asset-dialog item-picker" aria-labelledby="item-picker-title"
+    onCancel={(event) => { event.preventDefault(); onClose() }}>
+    <div className="eyebrow">玩家背包</div><h2 id="item-picker-title">選擇發放道具</h2>
+    <p>從啟用中的道具目錄選擇，玩家尚未持有的道具也可以發放。</p>
+    <label>搜尋道具<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="道具名稱或代碼" /></label>
+    {loading ? <p role="status">載入道具目錄中…</p> : error ? <div><p role="alert">無法載入道具目錄：{error}</p>
+      <button className="asset-button" type="button" onClick={() => setAttempt((value) => value + 1)}>重新載入</button></div> :
+      matching.length ? <ul className="item-picker-list">{matching.map((item) => {
+        const quantity = inventory.find((row) => row.id === item.id)?.quantity ?? 0
+        return <li key={item.id}><div><strong>{item.name}</strong><small>{item.code} · 目前持有 {number(quantity)}</small></div>
+          <button type="button" className="asset-button" onClick={() => onSelect({
+            id: item.id, code: item.code, name: item.name, quantity, maxStack: item.max_stack, isActive: item.is_active,
+          })}>選擇</button></li>
+      })}</ul> : <p>沒有符合條件的啟用道具。</p>}
+    <div className="asset-dialog-actions"><button className="asset-button" type="button" onClick={onClose}>取消</button></div>
+  </dialog>
+}
+

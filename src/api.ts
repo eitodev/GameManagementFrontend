@@ -11,7 +11,46 @@ export type CurrentAdmin = {
   id: string
   username: string
   email: string
+  is_demo_seed?: boolean
+  roles?: string[]
   permission_codes: string[]
+}
+
+export type AdminUser = {
+  id: string
+  username: string
+  email: string
+  is_demo_seed?: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type Permission = {
+  id: string
+  code: string
+  name: string
+  description: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type Role = {
+  id: string
+  name: string
+  description: string | null
+  is_system: boolean
+  permissions: Permission[]
+  created_at: string
+  updated_at: string
+}
+
+export type DocumentRecord = {
+  id: string
+  title: string
+  content: string
+  is_demo_seed?: boolean
+  created_at: string
+  updated_at: string
 }
 
 export type PlayerStatus = 'active' | 'suspended' | 'banned'
@@ -28,6 +67,7 @@ export type Player = {
   banned_at: string | null
   ban_reason: string | null
   banned_by: string | null
+  is_demo_seed?: boolean
   created_at: string
   updated_at: string
 }
@@ -40,6 +80,7 @@ export type ItemDefinition = {
   is_active: boolean
   is_stackable: boolean
   max_stack: number
+  is_demo_seed?: boolean
   created_at: string
   updated_at: string
 }
@@ -50,6 +91,7 @@ export type CurrencyDefinition = {
   name: string
   description: string | null
   is_active: boolean
+  is_demo_seed?: boolean
   created_at: string
   updated_at: string
 }
@@ -157,7 +199,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 0) return '無法連線到 API，請確認後端服務與 proxy 設定。'
-    if (error.status === 403) return '權限不足，無法執行此操作。'
+    if (error.status === 403) return error.message || '權限不足，無法執行此操作。'
+    if (error.status === 429) return '操作太頻繁，請稍後再試。'
     if (error.status === 404) return '找不到指定資料，可能已被移除。'
     if (error.status === 409) return error.message || '操作與目前資料狀態衝突。'
     if (error.status >= 500) {
@@ -250,17 +293,32 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return await response.json() as T
 }
 
-export async function login(username: string, password: string): Promise<CurrentAdmin> {
-  const result = await apiRequest<{ access_token: string; token_type: string }>('/auth/login', {
-    method: 'POST',
-    authenticated: false,
-    body: { username, password },
-  })
-  setAccessToken(result.access_token)
+async function finishLogin(accessTokenValue: string): Promise<CurrentAdmin> {
+  setAccessToken(accessTokenValue)
   try {
     return await apiRequest<CurrentAdmin>('/auth/me', { notifyUnauthorized: false })
   } catch (error) {
     setAccessToken(null)
     throw error
   }
+}
+
+export async function login(username: string, password: string): Promise<CurrentAdmin> {
+  const result = await apiRequest<{ access_token: string; token_type: string }>('/auth/login', {
+    method: 'POST',
+    authenticated: false,
+    body: { username, password },
+  })
+  return finishLogin(result.access_token)
+}
+
+export type DemoAccount = 'showcase' | 'viewer'
+
+export async function demoLogin(account: DemoAccount): Promise<CurrentAdmin> {
+  const result = await apiRequest<{ access_token: string; token_type: string }>('/auth/demo-login', {
+    method: 'POST',
+    authenticated: false,
+    body: { account },
+  })
+  return finishLogin(result.access_token)
 }
