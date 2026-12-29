@@ -53,7 +53,7 @@ export default function LoginPage() {
     setNotice('')
     try {
       await demoLogin(account)
-      navigate('/overview', { replace: true })
+      navigate(state?.from?.startsWith('/') ? state.from : '/overview', { replace: true })
     } catch (error) {
       setNotice(error instanceof ApiError && error.status === 404
         ? '一鍵展示登入尚未啟用。請確認後端 Demo 環境與 Showcase／Viewer 帳號已建立，或改用一般登入。'
@@ -67,8 +67,8 @@ export default function LoginPage() {
       <div className="login-wrap">
         <Link to="/" className="login-back"><ArrowLeft size={17} /> 返回展示首頁</Link>
         <div className="login-card">
-          <div className="login-brand"><span><Gamepad2 size={25} /></span><div><strong>遊戲營運</strong><small>管理控制台</small></div></div>
-          <div className="login-heading"><div className="login-kicker">完整體驗展示</div><h1>登入控制台</h1><p>一鍵進入共用合成資料環境，完整操作玩家、資產、目錄與權限管理；也可以使用一般管理員帳號登入。</p></div>
+          <div className="login-brand"><span><Gamepad2 size={25} /></span><div><strong>遊戲營運後台</strong><small>玩家資產與權限管理</small></div></div>
+          <div className="login-heading"><div className="login-kicker">完整體驗展示</div><h1>登入後台</h1><p>一鍵進入共用合成資料環境，完整操作玩家、資產、目錄與權限管理；也可以使用一般管理員帳號登入。</p></div>
           <div className="demo-login-actions">
             <button type="button" className="demo-login-primary" disabled={submitting || Boolean(demoSubmitting)} onClick={() => void handleDemoLogin('showcase')}>
               <Sparkles size={18} /> {demoSubmitting === 'showcase' ? '進入展示中…' : '一鍵完整體驗 Showcase'}

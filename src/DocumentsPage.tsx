@@ -6,9 +6,11 @@ import type { DocumentRecord } from './api'
 import { useAuth } from './auth'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
+import { useModalScrollLock } from './modalScrollLock'
 
 function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   useEffect(() => {
     const dialog = ref.current
     dialog?.showModal()

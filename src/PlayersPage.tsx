@@ -10,6 +10,8 @@ import { DateFilterInput } from './DateFilterInput'
 import './players.css'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
+import { useModalScrollLock } from './modalScrollLock'
+import { adminPartitionKey, findPendingForPlayer, usePendingAssetOperations } from './pendingAssetOperations'
 
 const statusLabels: Record<PlayerStatus, string> = {
   active: '正常',
@@ -163,7 +165,8 @@ export function PlayerDetailPage() {
   const navigate = useNavigate()
   const { playerId } = useParams()
   const location = useLocation()
-  const { hasPermission } = useAuth()
+  const { admin, hasPermission } = useAuth()
+  const pendingStore = usePendingAssetOperations(adminPartitionKey(admin))
   const [player, setPlayer] = useState<Player | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -201,6 +204,7 @@ export function PlayerDetailPage() {
   const canChangeStatus = player.status === 'active'
     ? hasPermission('player:ban')
     : player.status === 'banned' && hasPermission('player:unban')
+  const playerPending = findPendingForPlayer(pendingStore.operations, player.id)
 
   return (
     <div className="players-page">
@@ -217,7 +221,9 @@ export function PlayerDetailPage() {
             ? <LockedActionButton className="player-action-danger" reason={permissionReason('player:delete', '刪除玩家')}>刪除玩家</LockedActionButton>
             : player.is_demo_seed
               ? <LockedActionButton className="player-action-danger" reason="系統預置玩家不可刪除。請先新增自己的玩家，再測試刪除流程。">刪除玩家</LockedActionButton>
-              : <button type="button" className="player-action-danger" onClick={() => { setMessage(''); setDeleting(true) }}>刪除玩家</button>}
+              : playerPending.length
+                ? <LockedActionButton className="player-action-danger" reason={`此玩家有 ${playerPending.length} 筆待確認資產操作，請先完成結案再刪除玩家。`}>刪除玩家</LockedActionButton>
+                : <button type="button" className="player-action-danger" onClick={() => { setMessage(''); setDeleting(true) }}>刪除玩家</button>}
         </div>
       </div>
       {player.is_demo_seed && <p className="asset-note">這是系統預置玩家：可查看、修改 Email、停權／解除停權與操作資產，但不可刪除。</p>}
@@ -231,7 +237,7 @@ export function PlayerDetailPage() {
             ['停權原因', player.ban_reason ?? '無']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
       </section>
-      <PlayerAssets key={player.id} playerId={player.id} playerName={player.nickname} />
+      <PlayerAssets key={player.id} playerId={player.id} playerName={player.nickname} playerCode={player.player_code} />
       {editingEmail && <EmailDialog player={player} onClose={() => setEditingEmail(false)} onSaved={(updated) => { setPlayer(updated); setEditingEmail(false); setMessage('玩家 Email 已更新。') }} />}
       {deleting && <DeletePlayerDialog player={player} onClose={() => setDeleting(false)} onDeleted={() => navigate(backTo, { replace: true })} />}
       {operation && <StatusDialog player={player} operation={operation} onClose={() => setOperation(null)} onConfirm={async (reason) => {
@@ -255,6 +261,7 @@ function StatusDialog({ player, operation, onClose, onConfirm }: {
   onConfirm: (reason: string) => Promise<void>
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -291,6 +298,7 @@ function StatusDialog({ player, operation, onClose, onConfirm }: {
 
 function EmailDialog({ player, onClose, onSaved }: { player: Player; onClose: () => void; onSaved: (player: Player) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [email, setEmail] = useState(player.email ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -318,6 +326,7 @@ function EmailDialog({ player, onClose, onSaved }: { player: Player; onClose: ()
 
 function DeletePlayerDialog({ player, onClose, onDeleted }: { player: Player; onClose: () => void; onDeleted: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close() }, [])

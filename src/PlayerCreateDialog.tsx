@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest, errorMessage } from './api'
 import type { Player } from './api'
+import { useModalScrollLock } from './modalScrollLock'
 
 export function PlayerCreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (player: Player) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [code, setCode] = useState('')
   const [nickname, setNickname] = useState('')
   const [email, setEmail] = useState('')
