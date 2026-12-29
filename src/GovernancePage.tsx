@@ -7,6 +7,7 @@ import { useAuth } from './auth'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
 import { matchesPermissionSearch, permissionDescription, permissionGroupLabel } from './permissionLabels'
+import { useModalScrollLock } from './modalScrollLock'
 
 function SeedBadge() {
   return <span className="seed-badge" title="系統預先建立的展示基準資料">系統預置</span>
@@ -20,6 +21,7 @@ function Dialog({ title, children, footer, closeDisabled = false, onClose }: {
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   useEffect(() => {
     const dialog = ref.current
     dialog?.showModal()

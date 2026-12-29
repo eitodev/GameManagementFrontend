@@ -1,6 +1,7 @@
 import { Component, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useModalScrollLock } from './modalScrollLock'
 
 export class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -27,6 +28,7 @@ const helpSteps = [
 export function HelpDialog({ onClose, onGoPlayers }: { onClose: () => void; onGoPlayers: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  useModalScrollLock()
   useEffect(() => {
     const dialog = ref.current
     dialog?.showModal()

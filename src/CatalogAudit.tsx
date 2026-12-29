@@ -10,6 +10,7 @@ import { useAuth } from './auth'
 import './catalog-audit.css'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
+import { useModalScrollLock } from './modalScrollLock'
 
 export function CatalogPage() {
   const { hasPermission } = useAuth()
@@ -220,6 +221,7 @@ export function AuditPage() {
 
 function DetailDialog({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => dialog?.close() }, [])
   return <dialog ref={ref} className="asset-dialog ca-dialog" onCancel={(event) => { event.preventDefault(); onClose() }} aria-label={title}>
     <div className="ca-dialog-title"><BookOpen size={18} /><h2>{title}</h2></div>{children}

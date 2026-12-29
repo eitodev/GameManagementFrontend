@@ -17,6 +17,7 @@ import './assets-preview.css'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
 import { movePlayerSearchHighlight } from './playerSearch'
+import { useModalScrollLock } from './modalScrollLock'
 
 type Kind = 'inventory' | 'currency'
 type Action = 'grant' | 'remove' | 'adjust'
@@ -261,6 +262,7 @@ function AssetDialog({ kind, asset, playerId, playerName, onClose, onConfirm, gr
 }) {
   const { hasPermission } = useAuth()
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const availableActions = useMemo<Action[]>(() => {
     if (kind === 'inventory') {
       return [
@@ -588,6 +590,7 @@ function ItemPicker({ inventory, onClose, onSelect }: {
   inventory: AssetRow[]; onClose: () => void; onSelect: (asset: AssetRow) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [items, setItems] = useState<ItemDefinition[]>([])
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)

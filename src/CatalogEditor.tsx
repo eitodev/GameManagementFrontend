@@ -3,6 +3,7 @@ import { apiRequest, errorMessage } from './api'
 import type { CurrencyDefinition, ItemDefinition } from './api'
 import { useAuth } from './auth'
 import { LockedActionButton, permissionReason } from './LockedAction'
+import { useModalScrollLock } from './modalScrollLock'
 
 export type CatalogKind = 'inventory' | 'currency'
 export type CatalogRow = {
@@ -15,6 +16,7 @@ export function CatalogEditor({ kind, row, onClose, onSaved }: {
 }) {
   const { hasPermission } = useAuth()
   const dialog = useRef<HTMLDialogElement>(null)
+  useModalScrollLock()
   const [code, setCode] = useState(row?.code ?? '')
   const [name, setName] = useState(row?.name ?? '')
   const [description, setDescription] = useState(row?.description ?? '')
