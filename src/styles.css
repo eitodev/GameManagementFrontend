@@ -143,7 +143,6 @@ h1 { margin: 8px 0 6px; color: #edf0f7; font: 600 27px/1.2 var(--display); lette
 .workflow-step > div { display: flex; flex: 1; flex-direction: column; gap: 3px; }
 .workflow-step strong { color: #cbd1df; font-size: 10px; font-weight: 500; }
 .workflow-step span:not(.step-number) { color: #758196; font-size: 9px; }
-.step-arrow { color: #687388; }
 .text-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 11px; color: #aaa0ff; font-size: 9px; font-weight: 600; }
 .text-link:hover { color: #d0caff; }
 .activity-empty { display: flex; min-height: 137px; align-items: center; justify-content: center; flex-direction: column; text-align: center; }
