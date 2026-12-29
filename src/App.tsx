@@ -167,7 +167,6 @@ function AppShell() {
                 >
                   <Icon size={17} strokeWidth={1.9} />
                   <span>{label}</span>
-                  {label === '玩家管理' && <span className="nav-dot" />}
                 </NavLink>
               ))}
             </div>
