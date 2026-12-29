@@ -28,6 +28,9 @@
 .ca-dialog { max-height: 85vh; overflow: auto; }
 .ca-dialog-title { display: flex; align-items: center; gap: 8px; color: #c1b2ff; }
 .ca-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ca-target { font-variant-numeric: tabular-nums; }
+.ca-target-full { overflow-wrap: anywhere; }
+.ca-copy-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; color: #9da9bd; font-size: 13px; }
 @media (max-width: 1280px) { .ca-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .ca-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .ca-panel { padding: 13px; } .ca-diff { grid-template-columns: 1fr; } }
