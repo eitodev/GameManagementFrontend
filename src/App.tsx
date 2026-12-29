@@ -130,6 +130,7 @@ function AppShell() {
   if (!admin) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
 
   const currentPage = location.pathname.startsWith('/players/') ? { title: '玩家詳情' } : pageCopy[location.pathname] ?? pageCopy['/overview']
+  const handleLogout = () => { logout(); navigate('/login', { replace: true }) }
 
   return (
     <div className="app-shell">
@@ -176,8 +177,8 @@ function AppShell() {
           <div className="sidebar-profile">
             <div className="avatar avatar-purple">{admin.username.slice(0, 2)}</div>
             <div className="profile-copy"><strong>{admin.username}</strong><span>{admin.roles?.join('、') || admin.email}</span></div>
-            <button type="button" className="icon-button" aria-label="登出" title="登出" onClick={() => { logout(); navigate('/login', { replace: true }) }}><LogOut size={17} /></button>
-            
+            <button type="button" className="icon-button" aria-label="登出" title="登出" onClick={handleLogout}><LogOut size={17} /></button>
+
           </div>
         </div>
       </aside>
@@ -189,7 +190,8 @@ function AppShell() {
           <div className="topbar-right">
             <div className="environment-pill"><span /> 展示環境</div>
             <button className="help-button" onClick={() => setHelpOpen(true)}><span className="help-mark">?</span> 使用說明</button>
-            <div className="avatar avatar-purple topbar-avatar">{admin.username.slice(0, 2)}</div>
+            <div className="avatar avatar-purple topbar-avatar" aria-hidden="true">{admin.username.slice(0, 2)}</div>
+            <button type="button" className="topbar-logout-button" aria-label="登出" title="登出" onClick={handleLogout}><LogOut size={15} aria-hidden="true" /><span>登出</span></button>
           </div>
         </header>
 

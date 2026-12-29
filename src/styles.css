@@ -46,7 +46,7 @@ a { color: inherit; text-decoration: none; }
 .workspace-copy, .profile-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
 .workspace-copy strong, .profile-copy strong { overflow: hidden; color: #dce1eb; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-copy span, .profile-copy span { color: #747f93; font-size: 10px; }
-.primary-nav { flex: 1; padding-top: 27px; }
+.primary-nav { flex: 1; min-height: 0; overflow-y: auto; padding-top: 27px; scrollbar-width: thin; }
 .nav-group + .nav-group { margin-top: 24px; }
 .nav-section-label { padding: 0 10px 9px; color: #626d80; font: 10px/1.3 var(--mono); letter-spacing: .1em; }
 .nav-link { position: relative; display: flex; min-height: 39px; align-items: center; gap: 12px; margin: 2px 0; border: 1px solid transparent; border-radius: 7px; padding: 0 10px; color: #929caf; font-size: 12px; transition: .18s ease; }
@@ -54,7 +54,7 @@ a { color: inherit; text-decoration: none; }
 .nav-link-active { border-color: rgba(143, 123, 255, .16); background: linear-gradient(90deg, rgba(126, 105, 248, .17), rgba(126, 105, 248, .055)); color: #c7beff; }
 .nav-link-active::before { position: absolute; inset: 8px auto 8px -16px; width: 2px; border-radius: 2px; background: #9c89ff; content: ''; box-shadow: 0 0 12px rgba(156, 137, 255, .6); }
 .nav-dot { width: 5px; height: 5px; margin-left: auto; border-radius: 50%; background: #8f7bff; box-shadow: 0 0 9px rgba(143, 123, 255, .8); }
-.sidebar-bottom { margin-top: auto; }
+.sidebar-bottom { flex: 0 0 auto; margin-top: auto; background: #0e1118; }
 .system-status { display: flex; align-items: center; gap: 7px; padding: 10px 7px 14px; color: #8490a4; font-size: 10px; }
 .system-status strong { margin-left: auto; color: #d8a96b; font: 10px var(--mono); }
 .status-pulse, .environment-pill > span, .live-dot { width: 6px; height: 6px; border-radius: 50%; background: #d6a35c; box-shadow: 0 0 8px rgba(214, 163, 92, .38); }
@@ -76,6 +76,8 @@ a { color: inherit; text-decoration: none; }
 .help-button:hover { color: #dce1eb; }
 .help-mark { display: grid; width: 16px; height: 16px; place-items: center; border: 1px solid #424b5c; border-radius: 50%; font: 10px var(--mono); }
 .topbar-avatar { width: 28px; height: 28px; }
+.topbar-logout-button { display: inline-flex; min-height: 32px; flex: 0 0 auto; align-items: center; gap: 6px; border: 1px solid #2b3344; border-radius: 7px; background: #141a26; padding: 0 10px; color: #c7cedc; font-size: 11px; font-weight: 600; cursor: pointer; transition: .18s ease; }
+.topbar-logout-button:hover { border-color: rgba(248, 113, 113, .35); background: rgba(127, 29, 29, .18); color: #fecaca; }
 .demo-banner { display: flex; align-items: center; gap: 12px; margin: 18px 34px 0; border: 1px solid rgba(202, 151, 82, .23); border-radius: 8px; background: linear-gradient(90deg, rgba(142, 95, 34, .13), rgba(142, 95, 34, .045)); padding: 11px 14px; }
 .banner-icon { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; border-radius: 7px; background: rgba(221, 166, 92, .12); color: #e3b575; }
 .banner-content { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
@@ -184,12 +186,17 @@ h1 { margin: 8px 0 6px; color: #edf0f7; font: 600 27px/1.2 var(--display); lette
   .mobile-scrim { position: fixed; inset: 0; z-index: 19; display: block; border: 0; background: rgba(2,4,9,.68); }
   .breadcrumbs { margin-right: auto; }
   .topbar { justify-content: flex-start; padding-inline: 18px; }
-  .topbar-right { gap: 12px; }
+  .topbar-right { gap: 10px; }
   .help-button { display: none; }
+  .topbar-logout-button { padding-inline: 9px; }
   .demo-banner { margin-inline: 18px; }
   .page-content { padding: 27px 18px 24px; }
 }
 @media (max-width: 620px) {
+  .breadcrumbs { gap: 6px; }
+  .breadcrumbs > span:first-child, .crumb-separator { display: none; }
+  .topbar-right { gap: 8px; }
+  .topbar-logout-button { min-height: 34px; padding-inline: 8px; }
   .environment-pill { padding: 6px; font-size: 0; }
   .environment-pill > span { width: 7px; height: 7px; }
   .demo-banner { align-items: flex-start; margin-top: 12px; padding: 10px; }
