@@ -1,8 +1,8 @@
 # 遊戲營運後台
 
-[![Frontend CI](https://github.com/legeous113101/GameManagementFrontend/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/legeous113101/GameManagementFrontend/actions/workflows/ci.yml?query=branch%3Adevelop)
+[![Frontend CI](https://github.com/eitodev/GameManagementFrontend/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/eitodev/GameManagementFrontend/actions/workflows/ci.yml?query=branch%3Adevelop)
 
-遊戲營運後台的前端應用，已串接 FastAPI 後端的一鍵展示登入、一般登入、玩家、背包、貨幣、目錄、營運筆記、管理員、RBAC 與稽核 API。後端 repository：[legeous113101/FastAPIServer](https://github.com/legeous113101/FastAPIServer)。
+遊戲營運後台的前端應用，已串接 FastAPI 後端的一鍵展示登入、一般登入、玩家、背包、貨幣、目錄、營運筆記、管理員、RBAC 與稽核 API。後端 repository：[eitodev/FastAPIServer](https://github.com/eitodev/FastAPIServer)。
 
 ## 環境需求
 
