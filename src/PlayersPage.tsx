@@ -1,5 +1,5 @@
 import { PlayerCreateDialog } from './PlayerCreateDialog'
-import { PlayerAssets } from './AssetsPreview'
+import { PlayerAssets } from './AssetPages'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ChevronLeft, ChevronRight, Filter, Search, Users } from 'lucide-react'

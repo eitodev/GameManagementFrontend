@@ -13,7 +13,7 @@ import type {
   PlayerCurrency,
 } from './api'
 import { useAuth } from './auth'
-import './assets-preview.css'
+import './asset-pages.css'
 import './governance.css'
 import { LockedActionButton, permissionReason } from './LockedAction'
 import { movePlayerSearchHighlight } from './playerSearch'

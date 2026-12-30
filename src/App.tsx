@@ -1,6 +1,6 @@
-import { HelpDialog, NotFoundPage } from './PageQuality'
+import { HelpDialog, NotFoundPage } from './HelpAndErrors'
 import { CatalogPage, AuditPage } from './CatalogAudit'
-import { AssetLookup } from './AssetsPreview'
+import { AssetLookup } from './AssetPages'
 import { apiRequest, errorMessage, withQuery } from './api'
 import type { AuditLog, PageResponse, Player } from './api'
 import { AuthProvider, useAuth } from './auth'
