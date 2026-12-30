@@ -4,6 +4,8 @@
 
 遊戲營運後台的前端應用，已串接 FastAPI 後端的一鍵展示登入、一般登入、玩家、背包、貨幣、目錄、營運筆記、管理員、RBAC 與稽核 API。後端 repository：[eitodev/FastAPIServer](https://github.com/eitodev/FastAPIServer)。
 
+> **公開 Demo：[demo.eitodev.com](https://demo.eitodev.com)** — Showcase 完整體驗／Viewer 低權限，皆可一鍵登入，資料每日重置。
+
 ## 環境需求
 
 - Node.js 20.19+ 或 22.12+（Vite 6 執行需求）。
