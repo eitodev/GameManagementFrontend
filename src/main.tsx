@@ -1,4 +1,4 @@
-import { PageErrorBoundary } from './PageQuality'
+import { PageErrorBoundary } from './HelpAndErrors'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
